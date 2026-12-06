@@ -74,21 +74,51 @@ $password = [guid]::NewGuid().ToString("N").Substring(0, 10) + "Aa1!"   # 14 cha
 net user $user $password /add | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "could not create the second Windows user" }
 icacls $shared /grant "${user}:(OI)(CI)M" | Out-Null
+
+# Runs a program as the second user through a scheduled task with that user's password: the task logs the user on with
+# their own profile (a process started with -Credential from the runner session cannot open its desktop, and setup
+# fails to initialise). A task logon needs the "log on as a batch job" right, granted to the throwaway user here.
+function Grant-BatchLogon([string]$Name) {
+    $sid = (New-Object System.Security.Principal.NTAccount($Name)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+    $cfg = Join-Path $env:RUNNER_TEMP "t17-rights.inf"
+    $db = Join-Path $env:RUNNER_TEMP "t17-rights.sdb"
+    secedit /export /cfg $cfg /areas USER_RIGHTS | Out-Null
+    $lines = @(Get-Content $cfg)
+    if ($lines -match "^SeBatchLogonRight") { $lines = $lines | ForEach-Object { if ($_ -match "^SeBatchLogonRight") { "$_,*$sid" } else { $_ } } }
+    else { $lines = $lines | ForEach-Object { $_; if ($_ -eq "[Privilege Rights]") { "SeBatchLogonRight = *$sid" } } }
+    $lines | Set-Content -Encoding Unicode $cfg
+    secedit /configure /db $db /cfg $cfg /areas USER_RIGHTS | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "could not grant the batch logon right" }
+}
+
+function Invoke-AsUser([string]$Exe, [string]$Arguments) {
+    $task = "heygenda-t17-$user"
+    $action = New-ScheduledTaskAction -Execute $Exe -Argument $Arguments -WorkingDirectory $shared
+    Register-ScheduledTask -TaskName $task -Action $action -User $user -Password $password -RunLevel Limited -Force | Out-Null
+    try {
+        Start-ScheduledTask -TaskName $task
+        $until = (Get-Date).AddMinutes(5)
+        do { Start-Sleep -Seconds 2; $info = Get-ScheduledTaskInfo -TaskName $task }
+        while ((Get-Date) -lt $until -and ((Get-ScheduledTask -TaskName $task).State -eq "Running" -or $info.LastTaskResult -eq 267011))   # 267011: not run yet
+        return $info.LastTaskResult
+    }
+    finally { Unregister-ScheduledTask -TaskName $task -Confirm:$false }
+}
+
 try {
-    $credential = New-Object System.Management.Automation.PSCredential($user, (ConvertTo-SecureString $password -AsPlainText -Force))
+    Grant-BatchLogon $user
     $setupLog = Join-Path $shared "setup-second-user.log"
-    $other = Start-Process (Join-Path $shared "setup.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$setupLog`"" -Credential $credential -LoadUserProfile -WorkingDirectory $shared -Wait -PassThru
-    if ($other.ExitCode -ne 0) {
+    $code = Invoke-AsUser (Join-Path $shared "setup.exe") "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$setupLog`""
+    if ($code -ne 0) {
         Write-Host "---- second user's setup log"
         if (Test-Path $setupLog) { Get-Content $setupLog | Write-Host } else { Write-Host "(no log written)" }
     }
-    Expect "T17 second user, exit code" $other.ExitCode 0
+    Expect "T17 second user, exit code" $code 0
     $otherProfile = (Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like "*\$user*" } | Select-Object -First 1).LocalPath
     if (-not $otherProfile) { throw "no profile for the second Windows user" }
     $otherApp = Join-Path $otherProfile "AppData\Local\Programs\Hey Genda Dev\HeyGenda.exe"
     Expect "T17 second user's own installation" (Test-Path $otherApp) $true
-    $other = Start-Process $otherApp -ArgumentList "--report-features", "--exit" -Credential $credential -LoadUserProfile -WorkingDirectory $env:SystemRoot -Wait -PassThru
-    Expect "T17 second user's app, exit code" $other.ExitCode 0
+    Expect "T17 second user's app, exit code" (Invoke-AsUser $otherApp "--report-features --exit") 0
     $otherLog = Join-Path $otherProfile "AppData\Local\$(Split-Path $data -Leaf)\logs\setup.log"
     Expect "T17 second user" ((Select-String -Path $otherLog -Pattern "^features: ").Line) "features: todo (origin installer)"
     Expect "T17 first user unchanged" (Report) "features: todo,mail,notes (origin installer)"

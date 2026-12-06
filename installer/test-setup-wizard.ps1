@@ -96,7 +96,8 @@ function Toggle($Wizard, [int]$Index) {
     $list = $Wizard.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, "TNewCheckListBox")))
     if (-not $list) { Dump $Wizard "no-checklist.txt"; throw "no option list on the features page" }
     [HeyGendaTest.Win]::SetForegroundWindow([IntPtr]$Wizard.Current.NativeWindowHandle) | Out-Null
-    $list.SetFocus()
+    # Inno gives the list the focus when the page opens; UI Automation cannot focus it (it is a pane), so try only.
+    try { $list.SetFocus() } catch { Write-Host "    (focus stays where the wizard put it)" }
     Start-Sleep -Milliseconds 300
     [System.Windows.Forms.SendKeys]::SendWait("{HOME}")
     for ($i = 0; $i -lt $Index; $i++) { [System.Windows.Forms.SendKeys]::SendWait("{DOWN}") }
