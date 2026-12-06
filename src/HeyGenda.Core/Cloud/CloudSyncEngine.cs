@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HeyGenda.Core.Features;
 using HeyGenda.Core.Notes;
 using HeyGenda.Core.Ports;
 using HeyGenda.Core.Tasks;
@@ -558,6 +559,7 @@ public sealed class CloudSyncEngine(TaskBoard board, ICloudSyncStore store, Clou
             }
 
             done++;
+            ModuleActivity.Count(ModuleWork.NotePictureDownload);
             if (!await DownloadAssetAsync(tenant, sha, ct).ConfigureAwait(true))
                 left.Add(sha);
         }

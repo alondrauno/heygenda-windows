@@ -1,0 +1,48 @@
+name: dev-latest-check
+
+# Checks the Dev setup that is actually published (the rolling "dev-latest" prerelease), not a fresh build: downloads
+# HeyGenda-dev-setup.exe, verifies its SHA-256, records which commit it was built from, and runs the same package test
+# as CI on it (silent installs with each module choice, update, reinstall, a second Windows user) and the wizard test.
+# A new installation must start with To-do only. Started by hand (workflow_dispatch) after a Dev release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download the published Dev setup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p published
+          gh release download dev-latest --repo "$GITHUB_REPOSITORY" --pattern 'HeyGenda-dev-setup.exe*' --dir published
+          (cd published && sha256sum -c HeyGenda-dev-setup.exe.sha256)
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/dev-latest" --jq .object.sha)"
+          published="$(gh release view dev-latest --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name=="HeyGenda-dev-setup.exe") | .updatedAt')"
+          {
+            echo "### Published Dev setup"
+            echo "- dev-latest tag: \`$commit\`"
+            echo "- HeyGenda-dev-setup.exe uploaded: $published"
+            echo "- SHA-256: \`$(cut -d' ' -f1 published/HeyGenda-dev-setup.exe.sha256)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Version of the published setup
+        shell: pwsh
+        run: |
+          $v = (Get-Item published/HeyGenda-dev-setup.exe).VersionInfo
+          "- File version: $($v.FileVersion), product: $($v.ProductName) $($v.ProductVersion)" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          $v | Format-List FileVersion, ProductName, ProductVersion
+      - name: Package test on the published setup (To-do only by default, each module choice, second Windows user)
+        shell: pwsh
+        run: ./installer/test-setup.ps1 -Setup published/HeyGenda-dev-setup.exe
+      - name: Wizard test on the published setup
+        shell: powershell
+        run: ./installer/test-setup-wizard.ps1 -Setup published/HeyGenda-dev-setup.exe

@@ -196,6 +196,11 @@ Put decisions in a policy in `Sync/MailPolicies.cs` (pure and testable). Keep `M
 | `--day=<n>` | In Calendar, select day *n* of the shown month (its events and Meeting notes). |
 | `--dialog=<name>` | Open `compose`, `settings`, `background`, `mail`, `account`, `welcome`, `list`, `alert`, or `conflict` (a sample note conflict) and capture it. |
 | `--exit` | Close after the snapshot. |
+| `--features=todo\|mail\|notes` | Optional modules for this run only, never saved (comma separated; demo or `--home` runs only). |
+| `--report-features` | Write the modules in effect and where the choice came from to `logs\setup.log` (installer package test). |
+| `--report-activity` | On exit, write the counts of optional-module work (`ModuleActivity`: mail syncs, mail connections, organizer requests, attachment reading, notes editor starts, trash purges, note picture downloads) to `logs\check.log` (`--home` runs only). |
+| `--check-modules` | Write which modules run, whether To-do works (a task is added and read back) and what the user was told about a module that could not start (`--home` runs only). |
+| `--check-notes-off` | Open a new note, type its title and at once turn Notes off as Settings → Features does; writes whether the note was saved (`--home` runs only). |
 
 Example: `HeyGenda.exe --demo --open=To-do --theme=dark --snapshot=todo.png --exit`.
 
@@ -212,5 +217,12 @@ Example: `HeyGenda.exe --demo --open=To-do --theme=dark --snapshot=todo.png --ex
 | `MailboxScaleTests.cs` | Search index rebuild, flags refresh keeping bodies searchable, optional 10 GB mailbox. |
 | `TodoTests.cs` | Task engine, recurrence, DST reminders, natural-language dates, smart views, calendar, persistence and migration, backup and restore, import and export, attachments, 10,000 tasks, and a check that task code uses no network APIs. |
 | `UiDesignTests.cs` | Two-row shell, header and toolbar heights, shared control styles, matching palettes, WCAG contrast, icon validity, background defaults and checks, themed dialogs, no network addresses in app markup. |
+
+`ModuleLifecycleProcessTests` (6) start the real app in a throwaway `--home` folder and run only when
+`HEYGENDA_PROCESS_TESTS=1` (CI sets it): optional modules that are off do no work across restarts and simulated
+sleep/wake and lock/unlock, with a local mail server that must see no connection (and does see one with Mail on); an
+edited note is saved before Notes is turned off; a damaged mail database or unreadable notes leave To-do working and tell
+the user. The installer job adds `installer/test-setup.ps1` (silent installs, a second Windows user) and
+`installer/test-setup-wizard.ps1` (the wizard driven with UI Automation: Back keeps the choice, Cancel changes nothing).
 
 Tests use temporary folders (`Directory.CreateTempSubdirectory("heygenda-…")`) and a fixed clock where time matters. They never touch the real data folder or the network.

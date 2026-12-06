@@ -101,10 +101,44 @@ public sealed partial class MainViewModel : ObservableObject
     public HeyGenda.Core.Features.FeatureService Features => _services.Features;
 
     /// <summary>Mail, and the Calendar and Contacts of the mail accounts, are on.</summary>
-    public bool MailOn => _services.Features.Mail;
+    public bool MailOn => _services.Features.Mail && _services.MailStartError is null;
 
     /// <summary>Standalone Notes are on.</summary>
     public bool NotesOn => _services.Features.Notes;
+
+    /// <summary>
+    /// A module that is on but could not start (spec SET-02, T21): what the user is told, or null. To-do keeps working;
+    /// Settings → Features offers to try again or to turn the module off. Nothing is shown as ready while it failed.
+    /// </summary>
+    public string? MailProblem => _services.Features.Mail && _services.MailStartError is { } error
+        ? $"Mail could not start: {error} To-do works as usual. Open Settings → Features to try again or to turn Mail off."
+        : null;
+
+    /// <inheritdoc cref="MailProblem"/>
+    public string? NotesProblem => _services.Features.Notes && _services.NotesStartError is { } error
+        ? $"Notes could not be opened: {error} To-do works as usual. Restart Hey Genda to try again, or turn Notes off in Settings → Features."
+        : null;
+
+    /// <summary>
+    /// Settings → Features: turns a module on or off for this Windows user. Off with unsaved work: the open note is saved
+    /// first, so nothing typed is lost (spec SET-03, T10); a mail sync that already runs finishes. False when the choice
+    /// could not be saved (nothing changed).
+    /// </summary>
+    public async Task<bool> SetModuleAsync(HeyGenda.Core.Features.OptionalModule module, bool on)
+    {
+        if (!on && module == HeyGenda.Core.Features.OptionalModule.Notes && Notes.HasNote)
+            await Notes.FlushAsync().ConfigureAwait(true);
+        return Features.Set(module, on);
+    }
+
+    /// <summary>Tries again to open Mail's local database after it failed (Settings → Features). True when Mail now works.</summary>
+    public async Task<bool> RetryMailAsync()
+    {
+        if (!await _services.RetryMailStartAsync().ConfigureAwait(true))
+            return false;
+        OnFeatureChanged(HeyGenda.Core.Features.OptionalModule.Mail, _services.Features.Mail);
+        return true;
+    }
 
     /// <summary>Raised after a module was turned on or off (the window rebuilds menus and selectors).</summary>
     public event Action? FeaturesChanged;
@@ -151,7 +185,7 @@ public sealed partial class MainViewModel : ObservableObject
             SelectWorkspace("To-do");
         if (module == HeyGenda.Core.Features.OptionalModule.Mail)
         {
-            if (on)
+            if (on && MailOn)
                 _ = StartMailAsync();
             else
                 StopMail();
@@ -1260,7 +1294,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Syncs one account (its sidebar menu). Other accounts keep their own state.</summary>
     public async Task SyncAccountAsync(string accountId)
     {
-        if (IsDemo || _services.Config.Accounts.FirstOrDefault(a => a.Id == accountId) is not { } account)
+        if (IsDemo || !MailOn || _services.Config.Accounts.FirstOrDefault(a => a.Id == accountId) is not { } account)
             return;
         if (_syncBoard.Get(accountId).State == AccountSyncState.Syncing)
             return;
@@ -2362,6 +2396,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (IsDemo || !MailOn || _attachmentReading is { IsCompleted: false })
             return;
+        HeyGenda.Core.Features.ModuleActivity.Count(HeyGenda.Core.Features.ModuleWork.MailAttachmentText);
         _attachmentReading = Task.Run(async () =>
         {
             var reader = new AttachmentTextReader(_services.Store, _services.Files.Resolve, AttachmentTextProcess.ReadAsync);
@@ -2829,6 +2864,36 @@ public sealed class AppServices
     public HeyGenda.Core.Rules.MailRuleService? Rules { get; init; }
     public string? TaskStoreError { get; init; }
 
+    /// <summary>Why Mail's local database (personal.db) could not be opened, or null. Mail stays off while it is set.</summary>
+    public string? MailStartError { get; private set; }
+
+    /// <summary>Why the notes could not be read at startup, or null. Notes say so; To-do is not affected.</summary>
+    public string? NotesStartError { get; init; }
+
+    /// <summary>Opens Mail's local database. Null when it works; otherwise the reason (the app goes on without Mail).</summary>
+    private static async Task<string?> OpenMailStoreAsync(SqlitePersonalStore store)
+    {
+        try
+        {
+            await store.InitializeAsync(CancellationToken.None).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Debug.WriteLine("Mail database unavailable: " + ex.Message);
+            return ex.Message;
+        }
+    }
+
+    /// <summary>Tries again to open Mail's local database. True when it now works.</summary>
+    public async Task<bool> RetryMailStartAsync()
+    {
+        if (MailStartError is null)
+            return true;
+        MailStartError = await OpenMailStoreAsync(Store).ConfigureAwait(true);
+        return MailStartError is null;
+    }
+
     /// <summary>Optional usage statistics (off unless turned on in Settings; null in demo mode and without a cloud).</summary>
     public HeyGenda.Core.Telemetry.UsageStatistics? Usage { get; init; }
 
@@ -2874,7 +2939,8 @@ public sealed class AppServices
         var configStore = new ConfigFileStore(root);
         var config = configStore.Load();
         var store = new SqlitePersonalStore(Path.Combine(root, "personal.db"));
-        await store.InitializeAsync(CancellationToken.None).ConfigureAwait(false);
+        // Mail's own database: one that cannot be opened stops Mail only, never the app or To-do (spec SET-02, T21).
+        var mailError = await OpenMailStoreAsync(store).ConfigureAwait(false);
         var secrets = new DpapiSecretStore(Path.Combine(root, "secrets"));
         var files = new AttachmentFiles(Path.Combine(root, "files"));
         var cache = new HeyGenda.Core.Ports.SessionCache();
@@ -2883,7 +2949,7 @@ public sealed class AppServices
         var organizer = new HeyGenda.Providers.OrganizerGateway(config.OAuth);
         var sync = new SyncCoordinator(mail, store, cache, secrets, oauth, new HeyGenda.Core.Ports.SystemClock(), new NullConflicts());
         var (taskStore, taskFiles, board, taskError) = await OpenTasksAsync(root).ConfigureAwait(false);
-        var (notesBoard, noteAssets) = await OpenNotesAsync(config, taskStore, root).ConfigureAwait(false);
+        var (notesBoard, noteAssets, notesError) = await OpenNotesAsync(config, taskStore, root).ConfigureAwait(false);
         // Before any navigation or optional service exists: the modules of this Windows user (Todo-first desktop spec).
         var featureStore = new HeyGenda.Core.Features.FeatureStore(root);
         var featureState = sessionFeatures ?? HeyGenda.Core.Features.FeatureBootstrap.Resolve(featureStore,
@@ -2940,6 +3006,8 @@ public sealed class AppServices
             SharedListsCache = new DpapiSharedListsCache(Path.Combine(root, "shared-lists")),
             NotesBoard = notesBoard,
             NoteAssets = noteAssets,
+            NotesStartError = notesError,
+            MailStartError = mailError,
             Tags = tagBoard,
             Rules = rules,
             Home = root,
@@ -3042,27 +3110,31 @@ public sealed class AppServices
     /// Opens the local Notes module (notes live in todo.db; pictures below notes-assets). Notes in Trash longer than the
     /// retention period are deleted at start.
     /// </summary>
-    private static async Task<(HeyGenda.Core.Notes.NotesBoard?, HeyGenda.Core.Notes.NoteAssets?)> OpenNotesAsync(AppConfig config, SqliteTaskStore? store, string root)
+    /// <summary>
+    /// Opens the notes. Any failure to read them (a database error, or a damaged note record from an earlier version or
+    /// another device) leaves Notes unavailable with the reason; To-do and the other modules start as usual (T21).
+    /// </summary>
+    private static async Task<(HeyGenda.Core.Notes.NotesBoard?, HeyGenda.Core.Notes.NoteAssets?, string?)> OpenNotesAsync(AppConfig config, SqliteTaskStore? store, string root)
     {
         if (store is null)
-            return (null, null);
+            return (null, null, null);
         var clock = App.Clock;
         var notes = new HeyGenda.Core.Notes.NotesBoard(store, clock);
         try
         {
             await notes.LoadAsync().ConfigureAwait(false);
         }
-        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Debug.WriteLine("Notes unavailable: " + ex.Message);
-            return (null, null);
+            return (null, null, ex.Message);
         }
 
         var assets = new HeyGenda.Core.Notes.NoteAssets(Path.Combine(root, "notes-assets"), store, () => clock.UtcNow)
         {
             MaxBytes = Math.Clamp(config.Notes.MaxPictureMB, 1, 100) * 1024L * 1024L,
         };
-        return (notes, assets);
+        return (notes, assets, null);
     }
 
     /// <summary>

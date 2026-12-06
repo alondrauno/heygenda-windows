@@ -37,8 +37,12 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
       - run: dotnet restore HeyGenda.slnx
       - run: dotnet build HeyGenda.slnx -c Release --no-restore
-      # Includes ContractSchemaTests, which keep contract/schemas and contract/fixtures in step with the model.
-      - run: dotnet test HeyGenda.slnx -c Release --no-build --logger trx --results-directory TestResults
+      # Includes ContractSchemaTests, which keep contract/schemas and contract/fixtures in step with the model, and the
+      # app-process tests (HEYGENDA_PROCESS_TESTS): the real app in a throwaway --home folder for the optional-module
+      # lifecycle (Todo-first desktop spec T10, T12, T20, T21).
+      - run: dotnet test HeyGenda.slnx -c Release --no-build --logger trx --logger "console;verbosity=normal" --results-directory TestResults
+        env:
+          HEYGENDA_PROCESS_TESTS: "1"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -130,9 +134,18 @@ jobs:
       - name: Build the dev setup
         shell: pwsh
         run: ./installer/publish.ps1 -Environment dev
-      - name: Install, update and reinstall with each module choice
+      - name: Install, update and reinstall with each module choice; a second Windows user
         shell: pwsh
         run: ./installer/test-setup.ps1
+      - name: Setup wizard with UI Automation (Back keeps the choice, Cancel changes nothing)
+        shell: powershell
+        run: ./installer/test-setup-wizard.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: setup-wizard-evidence
+          path: ${{ runner.temp }}/setup-wizard/
+          if-no-files-found: ignore
 
   docs-links:
     runs-on: ubuntu-latest

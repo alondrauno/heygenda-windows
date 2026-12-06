@@ -1,4 +1,4 @@
-# Package test of the dev setup (Todo-first desktop spec §11: T01, T03-T07 silent part, T13, T27): installs, updates
+# Package test of the dev setup (Todo-first desktop spec §11: T01, T03-T07 silent part, T13, T17, T27): installs, updates
 # and reinstalls the real HeyGenda-dev-setup.exe silently for the runner's own Windows user, then asks the installed
 # app which modules it uses (--report-features). Runs only on a throwaway GitHub-hosted runner: it deletes the
 # Hey Genda Dev data folder of the user it runs as.
@@ -59,6 +59,41 @@ Start-Process (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT", "/SUP
 Expect "uninstall keeps the choice" (Test-Path (Join-Path $data "features.json")) $true
 Expect "reinstall, exit code" (Install @("/MODULES=mail")) 0
 Expect "reinstall keeps the choice" (Report) "features: todo (origin installer)"
+
+# T17: the choice belongs to one Windows user. This runner user (an elevated administrator) chooses Mail and Notes; a
+# new, second Windows user installs the same setup without options and gets To-do only. Neither changes the other's
+# choice, and nothing is written for all users. The second user is created here and deleted afterwards.
+Reset
+Expect "T17 first user, exit code" (Install @("/MODULES=mail,notes")) 0
+Expect "T17 first user" (Report) "features: todo,mail,notes (origin installer)"
+$shared = Join-Path $env:PUBLIC "heygenda-t17"
+New-Item -ItemType Directory -Force $shared | Out-Null
+Copy-Item $Setup (Join-Path $shared "setup.exe")
+$user = "hgt17$(Get-Random -Maximum 99999)"
+$password = [guid]::NewGuid().ToString("N").Substring(0, 16) + "Aa1!"
+net user $user $password /add | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "could not create the second Windows user" }
+try {
+    $credential = New-Object System.Management.Automation.PSCredential($user, (ConvertTo-SecureString $password -AsPlainText -Force))
+    $other = Start-Process (Join-Path $shared "setup.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Credential $credential -LoadUserProfile -WorkingDirectory $env:SystemRoot -Wait -PassThru
+    Expect "T17 second user, exit code" $other.ExitCode 0
+    $otherProfile = (Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like "*\$user*" } | Select-Object -First 1).LocalPath
+    if (-not $otherProfile) { throw "no profile for the second Windows user" }
+    $otherApp = Join-Path $otherProfile "AppData\Local\Programs\Hey Genda Dev\HeyGenda.exe"
+    Expect "T17 second user's own installation" (Test-Path $otherApp) $true
+    $other = Start-Process $otherApp -ArgumentList "--report-features", "--exit" -Credential $credential -LoadUserProfile -WorkingDirectory $env:SystemRoot -Wait -PassThru
+    Expect "T17 second user's app, exit code" $other.ExitCode 0
+    $otherLog = Join-Path $otherProfile "AppData\Local\alondra1-dev\logs\setup.log"
+    Expect "T17 second user" ((Select-String -Path $otherLog -Pattern "^features: ").Line) "features: todo (origin installer)"
+    Expect "T17 first user unchanged" (Report) "features: todo,mail,notes (origin installer)"
+    Expect "T17 nothing for new users" (Test-Path (Join-Path $env:SystemDrive "Users\Default\AppData\Local\alondra1-dev")) $false
+    Expect "T17 nothing for all users" (Test-Path (Join-Path $env:ProgramData "alondra1-dev")) $false
+}
+finally {
+    net user $user /delete | Out-Null
+    Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like "*\$user*" } | Remove-CimInstance -ErrorAction SilentlyContinue
+    Remove-Item $shared -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 # An unknown module stops setup before anything is installed or written.
 Reset

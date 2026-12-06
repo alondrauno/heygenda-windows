@@ -40,6 +40,7 @@ public sealed class SyncCoordinator
 
     public async Task<SyncReport> SyncAsync(AccountConfig account, CancellationToken cancellationToken)
     {
+        HeyGenda.Core.Features.ModuleActivity.Count(HeyGenda.Core.Features.ModuleWork.MailSync);
         var gate = Gate(account.Id);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

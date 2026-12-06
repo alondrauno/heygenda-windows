@@ -174,6 +174,7 @@ public sealed class NotesBoard(INoteStore store, IClock clock)
     /// <summary>Deletes notes that have been in Trash longer than the retention period. Returns how many.</summary>
     public async Task<int> PurgeTrashAsync(TimeSpan retention)
     {
+        HeyGenda.Core.Features.ModuleActivity.Count(HeyGenda.Core.Features.ModuleWork.NotesTrashPurge);
         var cutoff = clock.UtcNow - retention;
         var old = _notes.Values.Where(n => n.TrashedUtc is { } t && t < cutoff).Select(n => n.Id).ToList();
         await DeleteForeverAsync(old).ConfigureAwait(true);

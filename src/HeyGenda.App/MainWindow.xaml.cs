@@ -89,6 +89,15 @@ public partial class MainWindow : Window
             Trace("ApplyReaderColors();");
             ApplyReaderColors();
             WriteLaunchLog();
+            // A module that is on but could not start: To-do opens as usual and says so; Settings → Features offers to
+            // try again or to turn it off (Todo-first desktop spec SET-02, T21).
+            var problems = string.Join(" ", new[] { model.MailProblem, model.NotesProblem }.OfType<string>());
+            if (problems.Length > 0)
+                model.Todo.Toast(problems);
+            if (App.IsDiagnosticRun && App.Arguments.Contains("--check-modules"))
+                await CheckModulesAsync(problems);
+            if (App.IsDiagnosticRun && App.Arguments.Contains("--check-notes-off"))
+                await CheckNotesOffAsync();
             if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--open-eml=", StringComparison.Ordinal)) is { } eml)
             {
                 if (model.MailOn)
@@ -257,6 +266,69 @@ public partial class MainWindow : Window
         catch (IOException)
         {
         }
+    }
+
+    /// <summary>
+    /// Diagnostics (--check-modules, tests T20 and T21): which modules run, whether To-do works (a task is added and read
+    /// back) and what the user was told. One line each in logs\check.log; no content.
+    /// </summary>
+    private async Task CheckModulesAsync(string problems)
+    {
+        var todo = "unavailable";
+        if (App.Services.Tasks is { } board)
+        {
+            var lists = board.Snapshot().Lists;
+            if ((lists.FirstOrDefault(list => list.IsDefault) ?? lists.FirstOrDefault()) is { } list)
+            {
+                var task = await board.AddTaskAsync(list.Id, "Module check");
+                todo = board.Tasks.Any(t => t.Id == task.Id) ? "ready" : "lost";
+            }
+        }
+
+        static string State(bool chosen, bool running, string? error) => !chosen ? "off" : error is not null ? "failed" : running ? "on" : "not-running";
+        WriteCheck($"modules: todo={todo} mail={State(App.Services.Features.Mail, _model.MailOn, App.Services.MailStartError)} "
+            + $"notes={State(App.Services.Features.Notes, _model.NotesOn && _model.Notes.IsAvailable, App.Services.NotesStartError)} "
+            + $"workspaces={string.Join(",", _model.Workspaces.Select(w => w.Name))} current={_model.WorkspaceName}");
+        if (problems.Length > 0)
+            WriteCheck("told: " + problems);
+    }
+
+    /// <summary>
+    /// Diagnostics (--check-notes-off, test T10): opens a new note, types its title, and at once (before the editor's own
+    /// save pause of about half a second) turns Notes off the way Settings → Features does. The note must hold the typed
+    /// title by the time Notes is off.
+    /// </summary>
+    private async Task CheckNotesOffAsync()
+    {
+        if (!_model.NotesOn || !_model.Notes.IsAvailable || App.Services.NotesBoard is not { } notes)
+        {
+            WriteCheck("notes-off: Notes is not on");
+            _exitCode = 6;
+            return;
+        }
+
+        _model.SelectWorkspace("Notes");
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        while (_model.Notes.Editor is null && DateTime.UtcNow < deadline)
+            await Task.Delay(100);
+        // A new note opens the editor (it starts when a note is first shown).
+        await _model.Notes.NewNoteAsync();
+        var id = _model.Notes.OpenId;
+        if (_model.Notes.Editor is not { } editor || !await editor.WaitReadyAsync(deadline - DateTime.UtcNow))
+        {
+            WriteCheck("notes-off: the editor did not start");
+            _exitCode = 6;
+            return;
+        }
+
+        const string typed = "Typed just before Notes was turned off";
+        var typing = await editor.TypeTitleForCheckAsync(typed);
+        var switched = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false);
+        var saved = id is null ? null : await notes.GetAsync(id);
+        var result = saved?.Title == typed ? "saved" : "lost";
+        WriteCheck($"notes-off: {result} (typing {typing.Trim('"')}, switch {(switched ? "done" : "failed")}, notes {(_model.NotesOn ? "on" : "off")}, workspace {_model.WorkspaceName})");
+        if (result != "saved" || _model.NotesOn)
+            _exitCode = 6;
     }
 
     private void WriteLaunchLog()
