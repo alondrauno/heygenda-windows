@@ -29,6 +29,14 @@ function Expect([string]$Case, $Got, $Want) {
 
 function Clean([string]$Name) { return ($Name -replace "&", "").Trim() }
 
+# Inno Setup's controls (TNewButton, TNewCheckListBox, ...) reach UI Automation only as panes with a name and a window
+# handle, without Invoke or Toggle patterns. Buttons are pressed with BM_CLICK, posted so that a modal box opened by the
+# click (Cancel asks "Exit Setup?") does not block this script.
+Add-Type -Namespace HeyGendaTest -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+'@
+
 # The wizard window ("Setup - Hey Genda Dev"; it belongs to the setup's own child process).
 function Wizard {
     $until = (Get-Date).AddSeconds(60)
@@ -53,7 +61,7 @@ function WaitPage($Wizard, [string]$Heading) {
     $until = (Get-Date).AddSeconds(90)
     while ((Get-Date) -lt $until) {
         foreach ($e in $Wizard.FindAll($Scope::Descendants, $True_)) {
-            if ($e.Current.Name -eq $Heading -and -not $e.Current.IsOffscreen) { Write-Host "    page: $Heading"; return }
+            if ((Clean $e.Current.Name) -eq $Heading -and -not $e.Current.IsOffscreen) { Write-Host "    page: $Heading"; return }
         }
         Start-Sleep -Milliseconds 250
     }
@@ -64,8 +72,9 @@ function WaitPage($Wizard, [string]$Heading) {
 function Button($Root, [string]$Name) {
     $until = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $until) {
-        foreach ($e in $Root.FindAll($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))) {
-            if ((Clean $e.Current.Name) -like $Name -and $e.Current.IsEnabled -and -not $e.Current.IsOffscreen) { return $e }
+        foreach ($e in $Root.FindAll($Scope::Descendants, $True_)) {
+            $isButton = $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -or $e.Current.ClassName -in @("TNewButton", "Button")
+            if ($isButton -and (Clean $e.Current.Name) -like $Name -and $e.Current.IsEnabled -and -not $e.Current.IsOffscreen) { return $e }
         }
         Start-Sleep -Milliseconds 250
     }
@@ -75,8 +84,10 @@ function Button($Root, [string]$Name) {
 
 function Click($Root, [string]$Name) {
     $b = Button $Root $Name
-    $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Start-Sleep -Milliseconds 400
+    $handle = [IntPtr]$b.Current.NativeWindowHandle
+    if ($handle -eq [IntPtr]::Zero) { throw "button '$Name' has no window handle" }
+    [HeyGendaTest.Win]::PostMessage($handle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null   # BM_CLICK
+    Start-Sleep -Milliseconds 600
 }
 
 # Ticks or clears an option of "Choose your features" (index 1 Mail, 2 Notes) as a user does: the option list gets the
@@ -84,6 +95,7 @@ function Click($Root, [string]$Name) {
 function Toggle($Wizard, [int]$Index) {
     $list = $Wizard.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, "TNewCheckListBox")))
     if (-not $list) { Dump $Wizard "no-checklist.txt"; throw "no option list on the features page" }
+    [HeyGendaTest.Win]::SetForegroundWindow([IntPtr]$Wizard.Current.NativeWindowHandle) | Out-Null
     $list.SetFocus()
     Start-Sleep -Milliseconds 300
     [System.Windows.Forms.SendKeys]::SendWait("{HOME}")
@@ -163,15 +175,15 @@ Expect "T07 nothing written before installing" (Test-Path $handoff) $false
 Click $w "Install"
 WaitPage $w "Hey Genda is ready"
 Expect "T07 Back and Next kept the choice (hand-off)" ((Get-Content $handoff -Raw).Trim()) '{"schemaVersion":1,"modules":{"todo":true,"mail":true,"notes":false},"origin":"installer"}'
-# Finish without launching (the launch option is cleared), then ask the installed app.
-foreach ($c in $w.FindAll($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::CheckBox)))) {
-    $toggle = $c.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-    if ($toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { $toggle.Toggle() }
-}
+# Finish ("Launch Hey Genda" stays ticked, as most users leave it), close that app, then ask the installed app.
 Click $w "Finish"
 $process.WaitForExit(60000) | Out-Null
 Expect "T07 setup exit code" $process.ExitCode 0
+$until = (Get-Date).AddSeconds(20)
+while ((Get-Date) -lt $until -and -not (Get-Process HeyGenda -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" })) { Start-Sleep -Milliseconds 500 }
+Start-Sleep -Seconds 3   # let the launched app take the hand-off before it is closed
 Get-Process HeyGenda -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
+Start-Sleep -Seconds 1
 $log = Join-Path $data "logs\setup.log"
 Remove-Item $log -ErrorAction SilentlyContinue
 $app = Start-Process (Join-Path $dir "HeyGenda.exe") -ArgumentList "--report-features", "--exit" -Wait -PassThru

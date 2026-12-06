@@ -73,9 +73,15 @@ $user = "hgt17$(Get-Random -Maximum 99999)"
 $password = [guid]::NewGuid().ToString("N").Substring(0, 10) + "Aa1!"   # 14 characters: longer makes net user ask a question
 net user $user $password /add | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "could not create the second Windows user" }
+icacls $shared /grant "${user}:(OI)(CI)M" | Out-Null
 try {
     $credential = New-Object System.Management.Automation.PSCredential($user, (ConvertTo-SecureString $password -AsPlainText -Force))
-    $other = Start-Process (Join-Path $shared "setup.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Credential $credential -LoadUserProfile -WorkingDirectory $env:SystemRoot -Wait -PassThru
+    $setupLog = Join-Path $shared "setup-second-user.log"
+    $other = Start-Process (Join-Path $shared "setup.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$setupLog`"" -Credential $credential -LoadUserProfile -WorkingDirectory $shared -Wait -PassThru
+    if ($other.ExitCode -ne 0) {
+        Write-Host "---- second user's setup log"
+        if (Test-Path $setupLog) { Get-Content $setupLog | Write-Host } else { Write-Host "(no log written)" }
+    }
     Expect "T17 second user, exit code" $other.ExitCode 0
     $otherProfile = (Get-CimInstance Win32_UserProfile | Where-Object { $_.LocalPath -like "*\$user*" } | Select-Object -First 1).LocalPath
     if (-not $otherProfile) { throw "no profile for the second Windows user" }
