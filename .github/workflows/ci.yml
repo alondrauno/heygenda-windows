@@ -136,10 +136,12 @@ jobs:
         run: ./installer/publish.ps1 -Environment dev
       - name: Install, update and reinstall with each module choice; a second Windows user
         shell: pwsh
+        timeout-minutes: 15   # a hang (a setup waiting for input) fails here, with its log, instead of at the job limit
         run: ./installer/test-setup.ps1
       - name: Setup wizard with UI Automation (Back keeps the choice, Cancel changes nothing)
         if: success() || failure()   # independent of the silent package test: report both
         shell: powershell
+        timeout-minutes: 15
         run: ./installer/test-setup-wizard.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
