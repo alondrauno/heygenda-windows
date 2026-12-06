@@ -112,7 +112,7 @@
       "removal": "no supported install predates the rename"
     },
     {
-      "path": "installer/test-setup.ps1",
+      "path": "installer/test-setup*.ps1",
       "match": "\"alondra1-dev\"",
       "reason": "package test checks the Dev data folder where setup hands off the module choice",
       "compatibility": "as src/HeyGenda.Core/BuildEnvironment.cs",

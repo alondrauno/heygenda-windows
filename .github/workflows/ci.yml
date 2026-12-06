@@ -138,6 +138,7 @@ jobs:
         shell: pwsh
         run: ./installer/test-setup.ps1
       - name: Setup wizard with UI Automation (Back keeps the choice, Cancel changes nothing)
+        if: success() || failure()   # independent of the silent package test: report both
         shell: powershell
         run: ./installer/test-setup-wizard.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

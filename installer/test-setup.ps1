@@ -70,7 +70,7 @@ $shared = Join-Path $env:PUBLIC "heygenda-t17"
 New-Item -ItemType Directory -Force $shared | Out-Null
 Copy-Item $Setup (Join-Path $shared "setup.exe")
 $user = "hgt17$(Get-Random -Maximum 99999)"
-$password = [guid]::NewGuid().ToString("N").Substring(0, 16) + "Aa1!"
+$password = [guid]::NewGuid().ToString("N").Substring(0, 10) + "Aa1!"   # 14 characters: longer makes net user ask a question
 net user $user $password /add | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "could not create the second Windows user" }
 try {
@@ -83,11 +83,11 @@ try {
     Expect "T17 second user's own installation" (Test-Path $otherApp) $true
     $other = Start-Process $otherApp -ArgumentList "--report-features", "--exit" -Credential $credential -LoadUserProfile -WorkingDirectory $env:SystemRoot -Wait -PassThru
     Expect "T17 second user's app, exit code" $other.ExitCode 0
-    $otherLog = Join-Path $otherProfile "AppData\Local\alondra1-dev\logs\setup.log"
+    $otherLog = Join-Path $otherProfile "AppData\Local\$(Split-Path $data -Leaf)\logs\setup.log"
     Expect "T17 second user" ((Select-String -Path $otherLog -Pattern "^features: ").Line) "features: todo (origin installer)"
     Expect "T17 first user unchanged" (Report) "features: todo,mail,notes (origin installer)"
-    Expect "T17 nothing for new users" (Test-Path (Join-Path $env:SystemDrive "Users\Default\AppData\Local\alondra1-dev")) $false
-    Expect "T17 nothing for all users" (Test-Path (Join-Path $env:ProgramData "alondra1-dev")) $false
+    Expect "T17 nothing for new users" (Test-Path (Join-Path $env:SystemDrive "Users\Default\AppData\Local\$(Split-Path $data -Leaf)")) $false
+    Expect "T17 nothing for all users" (Test-Path (Join-Path $env:ProgramData (Split-Path $data -Leaf))) $false
 }
 finally {
     net user $user /delete | Out-Null
