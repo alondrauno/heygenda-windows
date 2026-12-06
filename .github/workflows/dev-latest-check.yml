@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir -p published
           gh release download dev-latest --repo "$GITHUB_REPOSITORY" --pattern 'HeyGenda-dev-setup.exe*' --dir published
-          (cd published && sha256sum -c HeyGenda-dev-setup.exe.sha256)
+          (cd published && tr -d '\r' < HeyGenda-dev-setup.exe.sha256 | sha256sum -c -)   # the file is written on Windows (CRLF)
           commit="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/dev-latest" --jq .object.sha)"
           published="$(gh release view dev-latest --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name=="HeyGenda-dev-setup.exe") | .updatedAt')"
           {
