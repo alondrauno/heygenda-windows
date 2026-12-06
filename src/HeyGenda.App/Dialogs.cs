@@ -440,6 +440,32 @@ public static class Dialogs
             var status = Note(model.Features.State.IsOn(module) ? "" : whenOff);
             status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             box.Children.Add(status);
+            // On but could not start (T21): say why, and offer to try again (Mail) or to turn it off (the switch).
+            var problem = module == HeyGenda.Core.Features.OptionalModule.Mail ? model.MailProblem : model.NotesProblem;
+            if (problem is not null)
+            {
+                var failed = Note(problem);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(failed, "Feature" + name + "Problem");
+                box.Children.Add(failed);
+                if (module == HeyGenda.Core.Features.OptionalModule.Mail)
+                {
+                    var retry = Button("Try again", async () =>
+                    {
+                        if (await model.RetryMailAsync())
+                        {
+                            box.Children.Remove(failed);
+                            changed();
+                        }
+                        else
+                            failed.Text = model.MailProblem ?? "";
+                    });
+                    retry.HorizontalAlignment = HorizontalAlignment.Left;
+                    retry.Margin = new Thickness(0, 6, 0, 0);
+                    System.Windows.Automation.AutomationProperties.SetAutomationId(retry, "FeatureMailRetry");
+                    box.Children.Add(retry);
+                }
+            }
+
             check.Click += async (_, _) =>
             {
                 var on = check.IsChecked == true;
@@ -447,9 +473,7 @@ public static class Dialogs
                 try
                 {
                     // Off with unsaved work: the open note is saved first; a mail sync that already runs finishes.
-                    if (!on && module == HeyGenda.Core.Features.OptionalModule.Notes && model.Notes.HasNote)
-                        await model.Notes.FlushAsync();
-                    if (!model.Features.Set(module, on))
+                    if (!await model.SetModuleAsync(module, on))
                     {
                         check.IsChecked = !on;
                         Alert(window, $"Your choice could not be saved, so {name} was not changed. Try again.", "Hey Genda");

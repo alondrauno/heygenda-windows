@@ -10,6 +10,9 @@ public partial class App : Application
     public static AppServices Services { get; private set; } = null!;
     public static string[] Arguments { get; private set; } = [];
 
+    /// <summary>A sample-data run or a run in an explicit --home folder: diagnostics flags apply; a normal start ignores them.</summary>
+    public static bool IsDiagnosticRun { get; private set; }
+
     /// <summary>The app's clock for to-do, notes, tags and the calendar: the system clock, or a fixed moment for snapshots.</summary>
     public static HeyGenda.Core.Ports.IClock Clock { get; private set; } = new HeyGenda.Core.Ports.SystemClock();
 
@@ -66,6 +69,7 @@ public partial class App : Application
         // never reads them. --clock=<ISO 8601 moment>: a fixed clock, so dates in snapshots are the same on every run
         // (UI quality gate). Set before the services open the boards, which keep the clock they are given.
         var forceable = demo || Arguments.Any(argument => argument.StartsWith("--home=", StringComparison.Ordinal));
+        IsDiagnosticRun = forceable;
         if (forceable && Arguments.FirstOrDefault(argument => argument.StartsWith("--clock=", StringComparison.Ordinal)) is { } clock
             && DateTimeOffset.TryParse(clock["--clock=".Length..], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var moment))
             Clock = new HeyGenda.Core.Ports.FixedClock(moment);
@@ -108,7 +112,7 @@ public partial class App : Application
         if (!demo && CommandLineSetup.Requested(Arguments))
         {
             var code = await CommandLineSetup.RunAsync(Services, Arguments);
-            var showWindow = Arguments.Any(argument => argument is "--sync" or "--perf" || argument.StartsWith("--snapshot=", StringComparison.Ordinal));
+            var showWindow = Arguments.Any(argument => argument is "--sync" or "--perf" or "--check-modules" or "--check-notes-off" || argument.StartsWith("--snapshot=", StringComparison.Ordinal));
             if (code != 0 || (Arguments.Contains("--exit") && !showWindow))
             {
                 Shutdown(code);
@@ -139,6 +143,21 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _stopLinks.Cancel();
+        // --report-activity (diagnostics runs only, test T20): how much work of each optional module this run did, as
+        // counts only, in logs\check.log of the --home folder.
+        if (IsDiagnosticRun && Arguments.Contains("--report-activity") && Services is not null)
+        {
+            try
+            {
+                var logs = Path.Combine(Services.Home, "logs");
+                Directory.CreateDirectory(logs);
+                File.AppendAllText(Path.Combine(logs, "check.log"), $"{DateTimeOffset.Now:O} activity: {HeyGenda.Core.Features.ModuleActivity.Report()} (features {Services.Features.State.ModuleList}){Environment.NewLine}");
+            }
+            catch (IOException)
+            {
+            }
+        }
+
         base.OnExit(e);
     }
 

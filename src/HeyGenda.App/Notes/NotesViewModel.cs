@@ -124,6 +124,12 @@ public sealed partial class NotesViewModel : ObservableObject
     public bool ShowList { get; private set; }
     public string? SelectedId => _openId;
     public bool HasNote => _openId is not null;
+
+    /// <summary>The editor of the Notes view once it exists (diagnostics).</summary>
+    internal NoteEditorHost? Editor => _editor;
+
+    /// <summary>The open note's id, or null (diagnostics).</summary>
+    internal string? OpenId => _openId;
     public bool IsTrashView => View == NoteView.Trash;
     public string Status { get; private set; } = "";
     public string Heading => View switch

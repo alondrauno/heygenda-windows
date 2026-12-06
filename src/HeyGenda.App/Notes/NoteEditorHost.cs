@@ -32,7 +32,22 @@ public sealed class NoteEditorHost : ContentControl
     {
         Focusable = false;
         Content = new TextBlock { Text = "Loading the editor…", Margin = new Thickness(24), Foreground = (Brush)Application.Current.FindResource("MutedBrush") };
-        Loaded += (_, _) => _starting ??= StartAsync();
+        // Started the first time a note is shown: never while Notes is off, so a To-do-only start runs no editor (Todo-first
+        // desktop spec LIFE-01, T20). Checked again once layout and bindings have settled: while the window is first
+        // measured, the collapsed editor counts as visible for a moment. (WebView2 starts only in a shown control.)
+        Loaded += (_, _) => StartWhenShown(this);
+        IsVisibleChanged += (_, _) => StartWhenShown(this);
+    }
+
+    private void StartWhenShown(UIElement view)
+    {
+        if (_starting is not null || !view.IsVisible)
+            return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (view.IsVisible)
+                _starting ??= StartAsync();
+        }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     /// <summary>Supplies pictures to the page (local files only).</summary>
@@ -48,6 +63,7 @@ public sealed class NoteEditorHost : ContentControl
 
     private async Task StartAsync()
     {
+        HeyGenda.Core.Features.ModuleActivity.Count(HeyGenda.Core.Features.ModuleWork.NotesEditorStart);
         var environment = await Controls.MailBodyView.Environment();
         var folder = Path.Combine(AppContext.BaseDirectory, "Assets", "NotesEditor");
         if (environment is null || !File.Exists(Path.Combine(folder, "editor.html")))
@@ -156,6 +172,27 @@ public sealed class NoteEditorHost : ContentControl
 
         return _web.CoreWebView2.ExecuteScriptAsync(script);
     }
+
+    /// <summary>Waits until the editor page is ready (diagnostics). False when it is not ready within the time limit.</summary>
+    public async Task<bool> WaitReadyAsync(TimeSpan limit)
+    {
+        try
+        {
+            await _readySignal.Task.WaitAsync(limit).ConfigureAwait(true);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Diagnostics only (--check-notes-off): types into the note's title the way a user does (the page's input event),
+    /// so the editor holds an edit that its own save pause has not sent yet.
+    /// </summary>
+    internal Task<string> TypeTitleForCheckAsync(string text) =>
+        RunAsync($"(function (text) {{ var t = document.querySelector('#a1-title'); if (!t) return 'no title'; if ('value' in t) t.value = text; else t.textContent = text; t.dispatchEvent(new Event('input', {{ bubbles: true }})); return 'typed'; }})({JsonSerializer.Serialize(text)})");
 
     /// <summary>Calls heygenda.&lt;method&gt;(argument) in the page. The argument is passed as JSON, never as script text.</summary>
     public Task<string> CallAsync(string method, JsonNode? argument = null)

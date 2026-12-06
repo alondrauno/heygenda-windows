@@ -362,6 +362,7 @@ public sealed class OrganizerGateway : IOrganizerGateway
 
     private async Task<JsonDocument> SendAsync(HttpMethod method, string url, string? token, string? json, bool graph, CancellationToken cancellationToken)
     {
+        HeyGenda.Core.Features.ModuleActivity.Count(HeyGenda.Core.Features.ModuleWork.MailOrganizerRequest);
         using var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token ?? "");
         if (graph)
@@ -384,6 +385,7 @@ public sealed class OrganizerGateway : IOrganizerGateway
 
     private async Task SendRawAsync(HttpMethod method, string url, string? token, byte[] content, string mediaType, bool graph, CancellationToken cancellationToken)
     {
+        HeyGenda.Core.Features.ModuleActivity.Count(HeyGenda.Core.Features.ModuleWork.MailOrganizerRequest);
         using var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token ?? "");
         if (graph)
