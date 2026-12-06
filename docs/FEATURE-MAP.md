@@ -561,6 +561,8 @@ Code: `Core/Cloud/CloudSyncEngine.cs`, `Core/Cloud/CloudContracts.cs` (`ICloudSy
 | SYNC-ERR-02 | Lost access (`TENANT_NOT_FOUND`) turns sync off and keeps data; network errors show Offline | Done | |
 | SYNC-STAT-01 | Status button in the To-do toolbar | Done | |
 | SYNC-NOT-01 | Not synced: mail, contacts, task attachments, reminder delivery state, provider data | Done | By design. |
+| SYNC-ACCT-01 | Data synced with one account is never synced into another: with another account signed in, Turn on and Sync now are refused with a message and nothing is requested or downloaded; the first account resumes | Done | Analytics spec §9.3 MIG-09. `CloudSyncEngine.OtherAccountAsync` (meta `bound_user` vs `user_id`). |
+| SYNC-MIG-01 | Data made without an account, then an account (analytics spec §9.3) | Done (automated) | `GuestMigrationTests`: MIG-06/07/08/11 interrupted first sync, plan ended mid-merge, restart, repeat; MIG-09 other account; MIG-10 personal space only; MIG-12 failed sign-in; MIG-13 1,500 tasks and an offline edit; MIG-14 no provider data. `CloudSyncTests`: MIG-01/02/04 `Enabling_backs_up_merges_both_sides…`, MIG-03 `Nothing_is_queued_or_sent_before_sync_is_turned_on`, MIG-05 `A_conflict_keeps_both_versions…`. |
 
 ---
 

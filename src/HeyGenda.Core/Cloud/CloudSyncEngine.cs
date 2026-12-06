@@ -72,6 +72,12 @@ public sealed class CloudSyncEngine(TaskBoard board, ICloudSyncStore store, Clou
         await _gate.WaitAsync(ct).ConfigureAwait(true);
         try
         {
+            if (await OtherAccountAsync(ct).ConfigureAwait(true))
+            {
+                Set(SyncState.ErrorPermanent, OtherAccountMessage);
+                return Status;
+            }
+
             Set(SyncState.Bootstrapping);
             if (backup is not null)
                 await backup().ConfigureAwait(true);
@@ -95,6 +101,18 @@ public sealed class CloudSyncEngine(TaskBoard board, ICloudSyncStore store, Clou
 
         return await SyncNowAsync(ct).ConfigureAwait(true);
     }
+
+    public const string OtherAccountMessage =
+        "The tasks on this PC were synced with another account. Sign in with that account to sync them. Nothing was changed.";
+
+    /// <summary>
+    /// True when this PC's data was synced with one account and another is signed in now. Syncing would mix the two
+    /// accounts' data on this PC and let the next account see it (analytics spec §9.3 MIG-09), so it is refused.
+    /// </summary>
+    private async Task<bool> OtherAccountAsync(CancellationToken ct) =>
+        await store.GetMetaAsync("bound_user", ct).ConfigureAwait(true) is { Length: > 0 } bound
+        && await store.GetMetaAsync("user_id", ct).ConfigureAwait(true) is { Length: > 0 } user
+        && !string.Equals(bound, user, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Stops syncing; local changes keep being queued so nothing is missed when sync resumes.</summary>
     public async Task PauseAsync(CancellationToken ct = default)
@@ -177,6 +195,11 @@ public sealed class CloudSyncEngine(TaskBoard board, ICloudSyncStore store, Clou
                 Set(SyncState.SignInRequired);
             else if (tenant is null)
                 Set(SyncState.ReadyOff);
+            else if (await OtherAccountAsync(ct).ConfigureAwait(true))
+            {
+                FilesSyncOn = false;
+                Set(SyncState.ErrorPermanent, OtherAccountMessage);
+            }
             else if (!await EnabledAsync(ct).ConfigureAwait(true))
             {
                 FilesSyncOn = false;
