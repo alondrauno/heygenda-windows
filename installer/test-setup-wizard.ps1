@@ -206,7 +206,7 @@ Write-Host "    options before Cancel: $(States $w)"
 Click $w "Cancel"
 ConfirmCancel
 $process.WaitForExit(60000) | Out-Null
-Expect "T07 cancelled setup exit code" $process.ExitCode 5
+Expect "T07 cancelled setup exit code" $process.ExitCode 2   # Inno Setup: cancelled before installing
 Expect "T07 cancel installs nothing" (Test-Path (Join-Path $dir "HeyGenda.exe")) $false
 Expect "T07 cancel hands nothing off" (Test-Path $handoff) $false
 Expect "T07 cancel writes no choice" (Test-Path (Join-Path $data "features.json")) $false
@@ -228,7 +228,7 @@ WaitPage $w "Select Additional Tasks"
 Click $w "Cancel"
 ConfirmCancel
 $process.WaitForExit(60000) | Out-Null
-Expect "T07 existing choice: features page skipped and setup cancelled" $process.ExitCode 5
+Expect "T07 existing choice: features page skipped and setup cancelled" $process.ExitCode 2   # Inno Setup: cancelled before installing
 Expect "T07 existing choice unchanged" (Get-FileHash (Join-Path $data "features.json")).Hash $before
 Expect "T07 existing choice: nothing handed off" (Test-Path $handoff) $false
 
