@@ -79,7 +79,7 @@ public static class HeyGendaBranding
                 g.DrawString("Hey Genda", title, tb, new RectangleF(0, 160 * s, w, 34 * s), center);
             using (Font tag = new Font("Segoe UI", 10.5f * s, FontStyle.Regular, GraphicsUnit.Pixel))
             using (SolidBrush mb = new SolidBrush(C(0x5F5E7A)))
-                g.DrawString("Mail " + (char)0xB7 + " Calendar " + (char)0xB7 + " To-do", tag, mb, new RectangleF(0, 192 * s, w, 18 * s), center);
+                g.DrawString("To-do " + (char)0xB7 + " Calendar " + (char)0xB7 + " Mail", tag, mb, new RectangleF(0, 192 * s, w, 18 * s), center);
             using (Pen accent = new Pen(C(0xF1C2AA), 2 * s))
                 g.DrawLine(accent, w / 2f - 14 * s, 216 * s, w / 2f + 14 * s, 216 * s);
 
@@ -137,7 +137,7 @@ public static class HeyGendaBranding
                 g.DrawString("Hey Genda", title, tb, 455, 88);
             using (Font tag = new Font("Segoe UI", 32, FontStyle.Regular, GraphicsUnit.Pixel))
             using (SolidBrush mb = new SolidBrush(C(0x5F5E7A)))
-                g.DrawString("Local-first mail, calendar, and to-do for Windows", tag, mb, 466, 236);
+                g.DrawString("Your everyday tasks, simply organized. On Windows.", tag, mb, 466, 236);
             using (Pen accent = new Pen(C(0xF1C2AA), 5))
                 g.DrawLine(accent, 470, 300, 560, 300);
             bmp.Save(outPath, ImageFormat.Png);

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/heygenda-banner.png" alt="Hey Genda: local-first mail, calendar, and to-do for Windows" width="880">
+  <img src="docs/images/heygenda-banner.png" alt="Hey Genda: your everyday tasks, simply organized. On Windows." width="880">
 </p>
 
 [![ci](https://github.com/alondrauno/heygenda-windows/actions/workflows/ci.yml/badge.svg)](https://github.com/alondrauno/heygenda-windows/actions/workflows/ci.yml)
