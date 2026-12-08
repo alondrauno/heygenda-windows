@@ -188,7 +188,11 @@
         "detailsOpen": { "type": "boolean" },
         "calendarMode": { "enum": ["Day", "Week", "Month"] },
         "notificationsEnabled": { "type": "boolean" },
-        "snoozeMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 }
+        "snoozeMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
+        "pinnedViews": { "description": "Smart views on top of the To-do sidebar, in order (AL1-SPEC-0024 §4).", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "enum": ["MyDay", "Important", "Planned", "Upcoming", "Overdue", "All", "Completed", "Unscheduled"] } },
+        "hiddenViews": { "description": "Smart views left out of the sidebar.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "enum": ["MyDay", "Important", "Planned", "Upcoming", "Overdue", "All", "Completed", "Unscheduled"] } },
+        "moreViewsOpen": { "type": "boolean" },
+        "listsFirst": { "type": "boolean" }
       }
     }
   }

@@ -155,6 +155,21 @@ public partial class TodoView : UserControl
 
     private void Sidebar_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Alt+Shift+Up/Down moves the focused row: a pinned view, a list among its siblings, or a group (AL1-SPEC-0024 §4.2).
+        if (e.Key == Key.System && e.SystemKey is Key.Up or Key.Down && Keyboard.Modifiers == (ModifierKeys.Alt | ModifierKeys.Shift)
+            && Model is { } model && ItemFromSource<SidebarItem>(Keyboard.FocusedElement as DependencyObject) is { } focused)
+        {
+            e.Handled = true;
+            var delta = e.SystemKey == Key.Up ? -1 : 1;
+            if (focused.IsList)
+                _ = model.StepListAsync(focused.ListId!, delta);
+            else if (focused.IsGroup)
+                _ = model.StepGroupAsync(focused.GroupId!, delta);
+            else if (focused.Kind == SidebarKind.Smart && Enum.TryParse<SmartView>(focused.Key[6..], out var view))
+                model.MovePinnedView(view, delta);
+            return;
+        }
+
         if (SidebarList.SelectedItem is not SidebarItem item)
             return;
         if (e.Key == Key.F2 && item.IsList)
@@ -188,6 +203,14 @@ public partial class TodoView : UserControl
             return;
         }
 
+        if (item.IsAction)
+        {
+            // Shared lists, Plan for me and More views run something; the open view stays selected.
+            SyncSidebarSelection();
+            RunSidebarAction(item.Key);
+            return;
+        }
+
         if (item.Key == model.CurrentKey)
             return;
         if (model.IsSearching)
@@ -195,6 +218,18 @@ public partial class TodoView : UserControl
         model.Select(item.Key);
         if (_narrow)
             SidebarToggle.IsChecked = false;
+    }
+
+    private void RunSidebarAction(string key)
+    {
+        if (Model is not { } model)
+            return;
+        if (key == TodoViewModel.MoreViewsKey)
+            model.ToggleMoreViews();
+        else if (key == TodoViewModel.PlanKey)
+            PlanForMe_Click(this, new RoutedEventArgs());
+        else if (key == TodoViewModel.SharedListsKey)
+            SharedLists_Click(this, new RoutedEventArgs());
     }
 
     private void SyncSidebarSelection()
@@ -257,6 +292,20 @@ public partial class TodoView : UserControl
             menu.Items.Add(Menu("Duplicate list", () => _ = model.DuplicateListAsync(list.Id)));
             menu.Items.Add(Menu("Print list", () => { model.Select("list:" + list.Id); Print(); }));
             menu.Items.Add(new Separator());
+            AddMove(menu, model.CanStepList(list.Id, -1), model.CanStepList(list.Id, 1), delta => _ = model.StepListAsync(list.Id, delta));
+            var moveTo = new MenuItem { Header = "Move to group" };
+            var none = new MenuItem { Header = "No group", IsCheckable = true, IsChecked = list.GroupId is null };
+            none.Click += (_, _) => _ = model.MoveListAsync(list.Id, null, int.MaxValue);
+            moveTo.Items.Add(none);
+            foreach (var target in model.Board.Groups)
+            {
+                var entry = new MenuItem { Header = target.Name, IsCheckable = true, IsChecked = list.GroupId == target.Id };
+                entry.Click += (_, _) => _ = model.MoveListAsync(list.Id, target.Id, int.MaxValue);
+                moveTo.Items.Add(entry);
+            }
+
+            menu.Items.Add(moveTo);
+            menu.Items.Add(new Separator());
             var delete = Menu("Delete list", () => _ = DeleteList(list.Id), "Del");
             delete.IsEnabled = !list.IsDefault;
             delete.ToolTip = list.IsDefault ? "The Tasks list holds tasks from smart views and cannot be deleted." : null;
@@ -277,11 +326,26 @@ public partial class TodoView : UserControl
                     _ = model.RenameGroupAsync(group.Id, name);
             }));
             menu.Items.Add(Menu(group.Collapsed ? "Expand" : "Collapse", () => model.ToggleGroupCommand.Execute(item)));
+            AddMove(menu, model.CanStepGroup(group.Id, -1), model.CanStepGroup(group.Id, 1), delta => _ = model.StepGroupAsync(group.Id, delta));
             menu.Items.Add(new Separator());
             menu.Items.Add(Menu("Ungroup (keep lists)", () => _ = model.DeleteGroupAsync(group.Id)));
         }
-        else if (item.Kind == SidebarKind.Smart)
+        else if (item.Kind == SidebarKind.Smart && Enum.TryParse<SmartView>(item.Key[6..], out var view))
         {
+            // Pin, move and hide views (AL1-SPEC-0024 §4.2); hidden views come back from Settings.
+            if (model.PlacementOf(view) == ViewPlacement.Top)
+            {
+                AddMove(menu, model.CanMovePinned(view, -1), model.CanMovePinned(view, 1), delta => model.MovePinnedView(view, delta));
+                menu.Items.Add(Menu("Move to More views", () => model.PlaceView(view, ViewPlacement.More)));
+            }
+            else
+            {
+                menu.Items.Add(Menu("Pin to top", () => model.PlaceView(view, ViewPlacement.Top)));
+            }
+
+            menu.Items.Add(Menu("Hide from sidebar", () => model.PlaceView(view, ViewPlacement.Hidden)));
+            menu.Items.Add(Menu("Customize navigation…", () => Dialogs.ShowSettings(Owner, model.Host, "Appearance")));
+            menu.Items.Add(new Separator());
             menu.Items.Add(Menu("Print this view", () => { model.Select(item.Key); Print(); }));
             var counts = new MenuItem { Header = "Show task counts", IsCheckable = true, IsChecked = model.ShowCounts };
             counts.Click += (_, _) => model.SetShowCounts(counts.IsChecked);
@@ -291,6 +355,16 @@ public partial class TodoView : UserControl
         {
             e.Handled = true;
         }
+    }
+
+    private static void AddMove(ContextMenu menu, bool canUp, bool canDown, Action<int> move)
+    {
+        var up = Menu("Move up", () => move(-1), "Alt+Shift+Up");
+        up.IsEnabled = canUp;
+        var down = Menu("Move down", () => move(1), "Alt+Shift+Down");
+        down.IsEnabled = canDown;
+        menu.Items.Add(up);
+        menu.Items.Add(down);
     }
 
     private void RenameList(string id)
@@ -353,7 +427,7 @@ public partial class TodoView : UserControl
         else
         {
             SidebarToggle.IsChecked = false;
-            SidebarColumn.Width = new GridLength(width < 900 ? 180 : 214);
+            SidebarColumn.Width = new GridLength(width < 900 ? 200 : 248);
             SidebarPane.Visibility = Visibility.Visible;
             Grid.SetColumnSpan(SidebarPane, 1);
             SidebarPane.Width = double.NaN;

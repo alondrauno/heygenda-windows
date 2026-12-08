@@ -19,6 +19,9 @@ public sealed partial class TodoViewModel : ObservableObject
     public const string CalendarKey = "calendar";
     public const string SummaryKey = "summary";
     public const string AccountKey = "account";
+    public const string SharedListsKey = "action:shared";
+    public const string PlanKey = "action:plan";
+    public const string MoreViewsKey = "toggle:more";
 
     private readonly TaskBoard? _board;
     private readonly AppServices _services;
@@ -273,9 +276,13 @@ public sealed partial class TodoViewModel : ObservableObject
             _prefs = new TaskPreferences();
         }
 
+        SidebarNavigation.Normalize(_prefs);
+        RebuildSidebar();
         _calendarAnchor = _calendarSelected = Today;
         var key = _prefs.SelectedView;
         if (key.StartsWith("list:", StringComparison.Ordinal) && _board.FindList(key[5..]) is null)
+            key = "smart:MyDay";
+        if (key.StartsWith("smart:", StringComparison.Ordinal) && Enum.TryParse<SmartView>(key[6..], out var saved) && _prefs.HiddenViews.Contains(saved))
             key = "smart:MyDay";
         Select(key, save: false);
     }
@@ -332,33 +339,23 @@ public sealed partial class TodoViewModel : ObservableObject
 
     private void RebuildSidebar()
     {
+        // AL1-SPEC-0024 §4: pinned views, then My lists (with its add actions) and groups, shared lists, Plan for me,
+        // and "More views" collapsed after them, all in one scrolling list. Calendar and Summary stay with the views.
         var board = _board!;
-        var items = new List<SidebarItem>();
-        foreach (var view in SmartViews.All)
-        {
-            var count = view == SmartView.Completed ? 0 : board.CountOpen(view);
-            items.Add(new SidebarItem
-            {
-                Key = "smart:" + view,
-                Kind = SidebarKind.Smart,
-                Title = SmartViews.Title(view),
-                Glyph = SmartViews.Glyph(view),
-                Icon = IconFor(view),
-                Count = _prefs.ShowCounts ? count : 0,
-                IsWarning = view == SmartView.Overdue && count > 0,
-            });
-        }
+        var views = new List<SidebarItem>();
+        foreach (var view in _prefs.PinnedViews)
+            views.Add(SmartItem(view, 0));
+        views.Add(new SidebarItem { Key = CalendarKey, Kind = SidebarKind.Special, Title = "Calendar", Glyph = "", Icon = "Calendar" });
+        views.Add(new SidebarItem { Key = SummaryKey, Kind = SidebarKind.Special, Title = "Summary", Glyph = "", Icon = "Chart" });
 
-        items.Add(new SidebarItem { Key = CalendarKey, Kind = SidebarKind.Special, Title = "Calendar", Glyph = "", Icon = "Calendar" });
-        items.Add(new SidebarItem { Key = SummaryKey, Kind = SidebarKind.Special, Title = "Summary", Glyph = "", Icon = "Chart" });
-        items.Add(new SidebarItem { Key = "header:lists", Kind = SidebarKind.Header, Title = "Lists" });
-        var lists = board.Lists;
-        foreach (var list in lists.Where(item => item.GroupId is null))
-            items.Add(ListItem(list, 0));
+        var lists = new List<SidebarItem> { new() { Key = "header:lists", Kind = SidebarKind.Header, Title = "My lists", HasAddActions = true } };
+        var allLists = board.Lists;
+        foreach (var list in allLists.Where(item => item.GroupId is null))
+            lists.Add(ListItem(list, 0));
         foreach (var group in board.Groups)
         {
-            var children = lists.Where(item => item.GroupId == group.Id).ToList();
-            items.Add(new SidebarItem
+            var children = allLists.Where(item => item.GroupId == group.Id).ToList();
+            lists.Add(new SidebarItem
             {
                 Key = "group:" + group.Id,
                 Kind = SidebarKind.Group,
@@ -372,17 +369,47 @@ public sealed partial class TodoViewModel : ObservableObject
             if (!group.Collapsed)
             {
                 foreach (var list in children)
-                    items.Add(ListItem(list, 16));
+                    lists.Add(ListItem(list, 16));
             }
         }
 
+        var items = _prefs.ListsFirst ? [.. lists, .. views] : new List<SidebarItem>([.. views, .. lists]);
         if (Host.Config.Accounts.Any(account => account.Kind != HeyGenda.Core.Config.AccountKind.Manual) || Host.IsDemo)
         {
             items.Add(new SidebarItem { Key = "header:accounts", Kind = SidebarKind.Header, Title = "Accounts" });
             items.Add(new SidebarItem { Key = AccountKey, Kind = SidebarKind.Special, Title = "Account tasks", Glyph = "", Icon = "Contacts" });
         }
 
-        Sync(Sidebar, items, (a, b) => a.Key == b.Key && a.Title == b.Title && a.Count == b.Count && a.Collapsed == b.Collapsed && Equals(a.Accent?.ToString(), b.Accent?.ToString()));
+        items.Add(new SidebarItem { Key = SharedListsKey, Kind = SidebarKind.Action, Title = "Shared lists", Icon = "Contacts" });
+        items.Add(new SidebarItem { Key = PlanKey, Kind = SidebarKind.Action, Title = "Plan for me", Icon = "Sparkles" });
+        var more = SidebarNavigation.MoreViews(_prefs);
+        if (more.Count > 0)
+        {
+            items.Add(new SidebarItem { Key = MoreViewsKey, Kind = SidebarKind.Action, Title = "More views", Icon = _prefs.MoreViewsOpen ? "ChevronDown" : "ChevronRight", Collapsed = !_prefs.MoreViewsOpen });
+            if (_prefs.MoreViewsOpen)
+            {
+                foreach (var view in more)
+                    items.Add(SmartItem(view, 16));
+            }
+        }
+
+        Sync(Sidebar, items, (a, b) => a.Key == b.Key && a.Title == b.Title && a.Count == b.Count && a.Collapsed == b.Collapsed && a.Indent.Equals(b.Indent) && Equals(a.Accent?.ToString(), b.Accent?.ToString()));
+
+        SidebarItem SmartItem(SmartView view, double indent)
+        {
+            var count = view == SmartView.Completed ? 0 : board.CountOpen(view);
+            return new SidebarItem
+            {
+                Key = "smart:" + view,
+                Kind = SidebarKind.Smart,
+                Title = SmartViews.Title(view),
+                Glyph = SmartViews.Glyph(view),
+                Icon = IconFor(view),
+                Indent = indent,
+                Count = _prefs.ShowCounts ? count : 0,
+                IsWarning = view == SmartView.Overdue && count > 0,
+            };
+        }
 
         SidebarItem ListItem(TaskList list, double indent) => new()
         {
@@ -1346,6 +1373,86 @@ public sealed partial class TodoViewModel : ObservableObject
         OnPropertyChanged(nameof(ImportantOnly));
         RebuildItems();
     }
+
+    // ---------- Navigation preferences (AL1-SPEC-0024 §4) ----------
+
+    public void ToggleMoreViews()
+    {
+        _prefs.MoreViewsOpen = !_prefs.MoreViewsOpen;
+        SavePrefs();
+        RebuildSidebar();
+    }
+
+    public ViewPlacement PlacementOf(SmartView view) => SidebarNavigation.PlacementOf(_prefs, view);
+
+    public bool CanMovePinned(SmartView view, int delta) =>
+        SidebarNavigation.Step(_prefs.PinnedViews.IndexOf(view), _prefs.PinnedViews.Count, delta) is not null;
+
+    public void PlaceView(SmartView view, ViewPlacement placement)
+    {
+        SidebarNavigation.Place(_prefs, view, placement);
+        if (placement == ViewPlacement.Hidden && CurrentKey == "smart:" + view)
+            Select(_prefs.PinnedViews.Count > 0 ? "smart:" + _prefs.PinnedViews[0] : "smart:All", save: false);
+        SavePrefs();
+        RebuildSidebar();
+        OnPropertyChanged(nameof(Preferences));
+    }
+
+    public void MovePinnedView(SmartView view, int delta)
+    {
+        if (!SidebarNavigation.MovePinned(_prefs, view, delta))
+            return;
+        SavePrefs();
+        RebuildSidebar();
+        OnPropertyChanged(nameof(Preferences));
+    }
+
+    public void SetListsFirst(bool value)
+    {
+        _prefs.ListsFirst = value;
+        SavePrefs();
+        RebuildSidebar();
+    }
+
+    public void ResetNavigation()
+    {
+        SidebarNavigation.Reset(_prefs);
+        SavePrefs();
+        RebuildSidebar();
+        OnPropertyChanged(nameof(Preferences));
+    }
+
+    /// <summary>Moves a list one step among its siblings (same group, or ungrouped); the default list stays first.</summary>
+    public Task StepListAsync(string id, int delta)
+    {
+        if (_board?.FindList(id) is not { } list)
+            return Task.CompletedTask;
+        var siblings = _board.Lists.Where(item => item.GroupId == list.GroupId).ToList();
+        var index = siblings.FindIndex(item => item.Id == id);
+        if (SidebarNavigation.Step(index, siblings.Count, delta) is not { } target || list.IsDefault || siblings[target].IsDefault)
+            return Task.CompletedTask;
+        return MoveListAsync(id, list.GroupId, target);
+    }
+
+    public bool CanStepList(string id, int delta)
+    {
+        if (_board?.FindList(id) is not { } list || list.IsDefault)
+            return false;
+        var siblings = _board.Lists.Where(item => item.GroupId == list.GroupId).ToList();
+        return SidebarNavigation.Step(siblings.FindIndex(item => item.Id == id), siblings.Count, delta) is { } target && !siblings[target].IsDefault;
+    }
+
+    public Task StepGroupAsync(string id, int delta)
+    {
+        if (_board is null)
+            return Task.CompletedTask;
+        var groups = _board.Groups;
+        var index = groups.ToList().FindIndex(item => item.Id == id);
+        return SidebarNavigation.Step(index, groups.Count, delta) is { } target ? Run(() => _board.MoveGroupAsync(id, target)) : Task.CompletedTask;
+    }
+
+    public bool CanStepGroup(string id, int delta) =>
+        _board is not null && SidebarNavigation.Step(_board.Groups.ToList().FindIndex(item => item.Id == id), _board.Groups.Count, delta) is not null;
 
     public void SetShowCounts(bool value)
     {

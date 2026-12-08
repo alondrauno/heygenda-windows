@@ -553,6 +553,27 @@ public sealed class TaskBoard
         await CommitAsync("Move list", changes).ConfigureAwait(true);
     }
 
+    /// <summary>Places a group at a position among the groups (menu, keyboard and drag moves).</summary>
+    public async Task MoveGroupAsync(string id, int index)
+    {
+        if (!_groups.ContainsKey(id))
+            return;
+        var siblings = Groups.Where(item => item.Id != id).ToList();
+        siblings.Insert(Math.Clamp(index, 0, siblings.Count), _groups[id]);
+        var changes = new TodoChangeSet();
+        for (var i = 0; i < siblings.Count; i++)
+        {
+            if (siblings[i].Position.Equals(i))
+                continue;
+            var group = siblings[i].Clone();
+            group.Position = i;
+            changes.UpsertGroups.Add(group);
+        }
+
+        if (changes.UpsertGroups.Count > 0)
+            await CommitAsync("Move group", changes).ConfigureAwait(true);
+    }
+
     public async Task<ListGroup> AddGroupAsync(string name)
     {
         var group = new ListGroup

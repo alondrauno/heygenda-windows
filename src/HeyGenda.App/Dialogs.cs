@@ -73,6 +73,7 @@ public static class Dialogs
         appearance.Children.Add(ButtonRow(
             Button("Edit light colors", () => EditPalette(window, model, true)),
             Button("Edit dark colors", () => EditPalette(window, model, false))));
+        appearance.Children.Add(Tasks.NavigationSettingsUi.Build(model.Todo));
 
         // Background
         var background = new BackgroundEditor(window, model);

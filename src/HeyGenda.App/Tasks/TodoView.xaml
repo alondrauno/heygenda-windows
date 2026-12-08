@@ -108,7 +108,6 @@
       <Setter Property="Margin" Value="0,0,0,1"/>
       <Style.Triggers>
         <DataTrigger Binding="{Binding IsHeader}" Value="True">
-          <Setter Property="IsEnabled" Value="False"/>
           <Setter Property="Focusable" Value="False"/>
           <Setter Property="Template">
             <Setter.Value>
@@ -182,7 +181,7 @@
 
     <Grid x:Name="Root" Visibility="{Binding IsAvailable, Converter={StaticResource BoolVis}}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition x:Name="SidebarColumn" Width="214"/>
+        <ColumnDefinition x:Name="SidebarColumn" Width="248"/>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition x:Name="DetailColumn" Width="Auto"/>
       </Grid.ColumnDefinitions>
@@ -190,22 +189,6 @@
       <!-- ===== Sidebar ===== -->
       <Border x:Name="SidebarPane" Style="{StaticResource Pane}" Margin="0,0,6,0" Panel.ZIndex="2">
         <DockPanel Margin="6">
-          <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Click="SharedLists_Click" HorizontalAlignment="Left" Margin="0,2,0,0"
-                  AutomationProperties.Name="Shared lists" AutomationProperties.AutomationId="SharedLists" ToolTip="Lists you share with other people (free)">
-            <StackPanel Orientation="Horizontal"><ui:HeyGendaIcon Kind="Contacts" IconSize="15" Margin="0,0,6,0" Foreground="{DynamicResource BlueBrush}"/><TextBlock Text="Shared lists"/></StackPanel>
-          </Button>
-          <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Click="PlanForMe_Click" HorizontalAlignment="Left" Margin="0,2,0,0"
-                  AutomationProperties.Name="Plan for me" AutomationProperties.AutomationId="PlanForMe" ToolTip="Describe what you want to do and get a list of tasks to review">
-            <StackPanel Orientation="Horizontal"><ui:HeyGendaIcon Kind="Sparkles" IconSize="15" Margin="0,0,6,0" Foreground="{DynamicResource BlueBrush}"/><TextBlock Text="Plan for me"/></StackPanel>
-          </Button>
-          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
-            <Button Style="{StaticResource QuietButton}" Click="NewList_Click" AutomationProperties.Name="New list" ToolTip="New list (Ctrl+Shift+N)">
-              <StackPanel Orientation="Horizontal"><ui:HeyGendaIcon Kind="Add" IconSize="15" Margin="0,0,6,0" Foreground="{DynamicResource BlueBrush}"/><TextBlock Text="New list"/></StackPanel>
-            </Button>
-            <Button Style="{StaticResource QuietButton}" Click="NewGroup_Click" AutomationProperties.Name="New group" ToolTip="New group">
-              <ui:HeyGendaIcon Kind="Group" IconSize="15"  Foreground="{DynamicResource BlueBrush}"/>
-            </Button>
-          </StackPanel>
           <ListBox x:Name="SidebarList" ItemsSource="{Binding Sidebar}" BorderThickness="0" Background="Transparent"
                    AutomationProperties.Name="Task views and lists" ItemContainerStyle="{StaticResource NavRow}"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -216,8 +199,16 @@
             <ListBox.ItemTemplate>
               <DataTemplate DataType="{x:Type local:SidebarItem}">
                 <Grid>
-                  <TextBlock Text="{Binding Title}" Style="{StaticResource SectionLabel}" Margin="8,10,0,2"
-                             Visibility="{Binding IsHeader, Converter={StaticResource BoolVis}}"/>
+                  <!-- A heading; My lists carries New list and New group next to it (AL1-SPEC-0024 §4.3). -->
+                  <DockPanel Visibility="{Binding IsHeader, Converter={StaticResource BoolVis}}" Margin="8,10,0,2" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding HasAddActions, Converter={StaticResource BoolVis}}">
+                      <Button Style="{StaticResource IconButton}" Width="28" Height="28" Click="NewList_Click"
+                              AutomationProperties.Name="New list" AutomationProperties.AutomationId="NewList" ToolTip="New list (Ctrl+Shift+N)"><ui:HeyGendaIcon Kind="Add" IconSize="16" Foreground="{DynamicResource BlueBrush}"/></Button>
+                      <Button Style="{StaticResource IconButton}" Width="28" Height="28" Click="NewGroup_Click"
+                              AutomationProperties.Name="New group" AutomationProperties.AutomationId="NewGroup" ToolTip="New group"><ui:HeyGendaIcon Kind="Group" IconSize="16" Foreground="{DynamicResource BlueBrush}"/></Button>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionLabel}" VerticalAlignment="Center"/>
+                  </DockPanel>
                   <Grid Margin="{Binding Indent, Converter={StaticResource IndentConverter}}" MinHeight="34"
                         Visibility="{Binding IsHeader, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
                     <Grid.ColumnDefinitions>

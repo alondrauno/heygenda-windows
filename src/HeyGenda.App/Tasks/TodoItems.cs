@@ -4,7 +4,7 @@ using HeyGenda.Core.Tasks;
 
 namespace HeyGenda.App.Tasks;
 
-public enum SidebarKind { Smart, Special, Header, Group, List }
+public enum SidebarKind { Smart, Special, Header, Group, List, Action }
 
 /// <summary>One row in the To-do sidebar: a smart view, the calendar, a group header, or a list.</summary>
 public sealed class SidebarItem
@@ -22,13 +22,17 @@ public sealed class SidebarItem
     public string? ListId { get; init; }
     public string? GroupId { get; init; }
     public bool IsHeader => Kind == SidebarKind.Header;
+    /// <summary>A row that runs something instead of opening a view: Shared lists, Plan for me, More views.</summary>
+    public bool IsAction => Kind == SidebarKind.Action;
+    /// <summary>The My lists heading carries the New list and New group buttons (AL1-SPEC-0024 §4.3).</summary>
+    public bool HasAddActions { get; init; }
     public bool IsGroup => Kind == SidebarKind.Group;
     public bool IsList => Kind == SidebarKind.List;
     public bool HasCount => Count > 0;
     public bool IsWarning { get; init; }
     public string GroupGlyph => Collapsed ? "" : "";
     public string GroupIcon => Collapsed ? "ChevronRight" : "ChevronDown";
-    public string AccessName => Count > 0 ? $"{Title}, {Count}" : Title;
+    public string AccessName => Key == TodoViewModel.MoreViewsKey ? (Collapsed ? "More views, collapsed" : "More views, expanded") : Count > 0 ? $"{Title}, {Count}" : Title;
     public override string ToString() => AccessName;
 }
 
