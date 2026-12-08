@@ -18,7 +18,7 @@ Screenshots are produced by the app itself: `HeyGenda.exe --demo --snapshot=<fil
 
 | Row | Height | Contents |
 | --- | --- | --- |
-| Application header | 56 px | Logo and “Hey Genda” wordmark · workspace tabs: Mail, Calendar, To-do, Notes, Contacts, Chat (Soon) · contextual search · Settings · window buttons |
+| Application header | 56 px | “Hey Genda” text wordmark (no bird, D-029) · workspace tabs: Mail, Calendar, To-do, Notes, Contacts, Chat (Soon) · contextual search · Settings · window buttons |
 | Module toolbar | 48 px | Mail: Sync button with connection status, folder tabs, New / Reply / Reply all / Forward / Archive / Delete / Mark read or unread, View settings, More. Calendar: Sync button, account selector, month navigation. To-do: sort, filter, important, undo, More. Notes: note selector, New note. Contacts: count. Chat: “Coming later”. |
 
 The old module-navigation row, the “Mail” title, and the account/status text row are gone. Connection status (Up to date, Syncing…, Offline, Sync failed, Sample data, No accounts) is a colored dot with a label inside the Sync button at the start of the toolbar (Mail, Calendar, Notes, Contacts); pressing it syncs every account (F5), and the full text (per account, or the sync summary) is its tooltip and accessible name. Mail chooses its account and grouping (By account, the default, or Together) in View settings, together with folder and reading-pane position and density; Calendar, Notes, and Contacts keep the account selector after the Sync button. Due task reminders float over the content as cards instead of occupying a row.
@@ -77,7 +77,7 @@ The header and toolbar never wrap into another row. As the window narrows, in th
 | < 860 | Search collapses to a search button that opens a search box |
 | < 760 | Folder tabs become a folder selector |
 | < 720 | Notes, Contacts, Chat move into a More menu in the header |
-| < 640 | Wordmark hidden (logo stays); account and folder selectors narrow to 100–120 px |
+| < 640 | Wordmark hidden; account and folder selectors narrow to 100–120 px |
 | < 560 | “New” label hidden (icon stays); Calendar and To-do also move into More |
 
 These breakpoints are wider than before the tab strip (labels used to hide at 1120 px, search at 720, overflow at 600 and 470) because the rounded tabs need more room than flat buttons.
@@ -123,7 +123,9 @@ Spacing follows 4 / 8 / 12 / 16 / 20 / 24 (panel padding 16, field gap 8, sectio
 | AccentWarmBrush | #F1C2AA | #F4CDB9 | warm accent: icon details, calendar event marks (peach breast) |
 | Danger / Success / Star | | | errors and overdue / completion / importance (unchanged; they carry meaning, not branding) |
 
-The palette comes from the Hey Genda bird logo: wings #9397C4 to #D8D5EB, breast #F9DCCE, ground #FCF6F7. The logo's own lavender is too light for white button text (about 2.5:1), so brand fills use a deeper #6C6DB0 (4.7:1 with white), and accent text uses #55569E in the light theme (5.4:1 on the selected color). `UiDesignTests` checks WCAG contrast for text, muted text, accents, and button text in both themes.
+The palette comes from the Hey Genda bird logo: wings #9397C4 to #D8D5EB, breast #F9DCCE, ground #FCF6F7. The logo's own lavender is too light for white button text (about 2.5:1), so brand fills use a deeper #6C6DB0 (4.7:1 with white), and accent text uses #55569E in the light theme (5.4:1 on the selected color).
+
+**Wordmark (D-029, AL1-SPEC-0026).** Compact chrome (the header) shows only the text wordmark `Controls/Wordmark.cs`: “Hey” in `TextBrush`, “Genda” in `BlueBrush` (design token `link`: #55569E light, #BEBFF2 dark, at least 4.5:1 on the chrome and surfaces, checked by `UiDesignTests`), semibold, accessible name “Hey Genda”. The bird (D-027 assets, never redrawn) is the app icon and appears beside the wordmark only on the welcome and About pages (`Dialogs.BrandMark`). `UiDesignTests` checks WCAG contrast for text, muted text, accents, and button text in both themes.
 
 ### Message list and toolbar details
 

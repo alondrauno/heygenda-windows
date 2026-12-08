@@ -36,6 +36,7 @@ public static class Dialogs
     {
         var window = Create("Hey Genda", owner, 440, sizeToContent: true);
         var panel = Panel(window);
+        panel.Children.Add(BrandMark());
         panel.Children.Add(Title("Set up Hey Genda"));
         panel.Children.Add(Note("Add a mailbox or import your configuration to get started."));
         var actions = Footer(window);
@@ -267,6 +268,7 @@ public static class Dialogs
         // About: version, environment, diagnostics without personal data, and feedback (Dev-only spec §1.1 item 8).
         var about = Page();
         about.Children.Add(Title("About"));
+        about.Children.Add(BrandMark());
         var version = typeof(Dialogs).Assembly.GetName().Version?.ToString(3) ?? "?";
         about.Children.Add(Note($"{HeyGenda.Core.BuildEnvironment.DisplayName} {version} · {HeyGenda.Core.Diagnostics.EnvironmentLabel}"));
         var copied = Note("Version, environment and sync state. No email address, tasks, notes or mail.");
@@ -1175,6 +1177,24 @@ public static class Dialogs
         parts.Hint.ToolTip = detail;
         if (detail is not null)
             System.Windows.Automation.AutomationProperties.SetHelpText(parts.Hint, detail);
+    }
+
+    /// <summary>
+    /// The brand mark of the welcome and About pages (AL1-SPEC-0026 BRAND-05/09): the approved bird (D-027, decorative)
+    /// beside the two-tone wordmark, which carries the accessible name. Compact chrome uses the wordmark alone.
+    /// </summary>
+    internal static UIElement BrandMark()
+    {
+        var bird = new Image
+        {
+            Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/logo-128.png")),
+            Width = 48, Height = 48, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+        };
+        RenderOptions.SetBitmapScalingMode(bird, BitmapScalingMode.HighQuality);
+        var mark = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
+        mark.Children.Add(bird);
+        mark.Children.Add(new Controls.Wordmark { FontSize = 20, Margin = new Thickness(12, 0, 0, 2) });
+        return mark;
     }
 
     internal static TextBlock Title(string text) => new() { Text = text, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) };

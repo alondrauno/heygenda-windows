@@ -54,10 +54,8 @@
         </Grid.ColumnDefinitions>
 
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Image Source="Assets/logo-64.png" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"
-                 AutomationProperties.Name="Hey Genda" IsHitTestVisible="False"/>
-          <TextBlock x:Name="Wordmark" Text="Hey Genda" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0,0,1"
-                     Foreground="{DynamicResource TextBrush}" Visibility="{Binding ShowWordmark, Converter={StaticResource BoolVis}}"/>
+          <!-- Compact chrome: the two-tone text wordmark only, no bird (D-029, AL1-SPEC-0026 BRAND-05). -->
+          <ui:Wordmark x:Name="Wordmark" FontSize="16" Margin="0,0,0,1" Visibility="{Binding ShowWordmark, Converter={StaticResource BoolVis}}"/>
           <Border Style="{StaticResource Chip}" Margin="8,0,0,0" Visibility="{Binding IsDemo, Converter={StaticResource BoolVis}}">
             <TextBlock Text="Demo" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
           </Border>

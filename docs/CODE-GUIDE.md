@@ -134,7 +134,7 @@ Plain .NET with no I/O. Everything here can be unit-tested directly.
 | `Themes/Light.xaml`, `Dark.xaml` | Color tokens. Both files must define the same keys. |
 | `Themes/Controls.xaml` | Size, radius, and font tokens and every control style. |
 | `Themes/Icons.xaml` | Icon path data (24 × 24). |
-| `Assets/` | `heygenda.ico`, `logo-64.png`, `Backgrounds/*.jpg`, `NotesEditor/` (the editor bundle, built in heygenda-backend `contract/notes-editor`; do not edit here). |
+| `Assets/` | `heygenda.ico`, `logo-64.png` and `logo-128.png` (D-027 symbol, copied from heygenda-strategy `04-design/brand/generated`), `Backgrounds/*.jpg`, `NotesEditor/` (the editor bundle, built in heygenda-backend `contract/notes-editor`; do not edit here). |
 
 ## Common changes
 
@@ -194,7 +194,7 @@ Put decisions in a policy in `Sync/MailPolicies.cs` (pure and testable). Keep `M
 | `--width=<px>`, `--height=<px>` | Window size for a snapshot. |
 | `--select=<task title>`, `--detail` | In To-do, select a task, or open the first task's details. |
 | `--day=<n>` | In Calendar, select day *n* of the shown month (its events and Meeting notes). |
-| `--dialog=<name>` | Open `compose`, `settings`, `background`, `mail`, `account`, `welcome`, `list`, `alert`, or `conflict` (a sample note conflict) and capture it. |
+| `--dialog=<name>` | Open `compose`, `settings`, `background`, `mail`, `account`, `welcome`, `about` (Settings → About), `list`, `alert`, or `conflict` (a sample note conflict) and capture it. |
 | `--exit` | Close after the snapshot. |
 | `--features=todo\|mail\|notes` | Optional modules for this run only, never saved (comma separated; demo or `--home` runs only). |
 | `--report-features` | Write the modules in effect and where the choice came from to `logs\setup.log` (installer package test). |

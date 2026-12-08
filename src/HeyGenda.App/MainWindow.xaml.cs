@@ -486,6 +486,7 @@ public partial class MainWindow : Window
                 "filters" => () => Dialogs.ShowMailFilters(this, _model),
                 "account" => () => Dialogs.ShowAccount(this, _model, null),
                 "welcome" => () => Dialogs.ShowWelcome(this, _model),
+                "about" => () => Dialogs.ShowSettings(this, _model, "About"),
                 "conflict" => () => _ = HeyGenda.App.Notes.NotesSamples.ShowConflictAsync(this, _model.Notes),
                 "plan" => () => HeyGenda.App.Tasks.PlanUi.Show(this, _model),
                 "planpreview" => () => HeyGenda.App.Tasks.PlanUi.Show(this, _model, HeyGenda.App.Tasks.PlanUi.SampleDraft()),
