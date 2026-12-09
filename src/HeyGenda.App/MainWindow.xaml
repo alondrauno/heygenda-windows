@@ -783,7 +783,7 @@
                                Foreground="{DynamicResource TextBrush}"/>
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <Button x:Name="ReaderSenderButton" Style="{StaticResource ColumnHeaderButton}" FontSize="14" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left"
+                    <Button x:Name="ReaderSenderButton" Style="{StaticResource ColumnHeaderButton}" FontSize="14" MinHeight="24" VerticalContentAlignment="Center" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left"
                             Click="ReaderSender_Click" AutomationProperties.Name="{Binding ReaderSender, StringFormat=Sender {0}. Open sender actions}"
                             ToolTip="Copy the address or write to the sender">
                       <TextBlock Text="{Binding ReaderSenderName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -806,9 +806,9 @@
                   </StackPanel>
                 </Grid>
                 <DockPanel Margin="46,6,0,0">
-                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderDetails_Click" VerticalAlignment="Top"
+                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderDetails_Click" VerticalAlignment="Top" MinHeight="24" MinWidth="24" VerticalContentAlignment="Center"
                           Content="{Binding ReaderDetailsLabel}" AutomationProperties.Name="{Binding ReaderDetailsLabel, StringFormat='{}{0}: recipients, account, date and storage'}"/>
-                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderTags_Click" VerticalAlignment="Top" Margin="0,0,12,0"
+                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderTags_Click" VerticalAlignment="Top" Margin="0,0,12,0" MinHeight="24" MinWidth="24" VerticalContentAlignment="Center"
                           Content="Tags" AutomationProperties.Name="Tags of this message" ToolTip="Add or remove tags"/>
                   <StackPanel>
                     <ItemsControl ItemsSource="{Binding ReaderTags}" AutomationProperties.Name="Tags" Focusable="False" Margin="0,0,0,2"

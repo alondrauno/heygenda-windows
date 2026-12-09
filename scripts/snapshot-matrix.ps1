@@ -60,6 +60,8 @@ foreach ($run in $runs) {
     if ($run.State -eq "settings") { Write-Host "ok   $name (dialog)"; continue }
     $report = Get-Content "$png.txt" -Encoding UTF8
     $bad = @($report | Where-Object { $_ -like "FAIL *" })
+    # A window larger than the screen is made smaller by Windows: then this size was not checked.
+    if ($report[0] -notmatch "window $($run.Width)x$($run.Height) ") { $bad += "window is not $($run.Width)x$($run.Height): $(($report[0] -split ';')[0])" }
     # Accessibility report (Shell/AccessibilityCheck): the first line is the summary, every further line a problem.
     if (Test-Path "$png.a11y.txt") { $bad += @(Get-Content "$png.a11y.txt" -Encoding UTF8 | Select-Object -Skip 1 | ForEach-Object { "a11y: $_" }) }
     if ($bad) { $failures += ($bad | ForEach-Object { "${name}: $_" }); Write-Host "FAIL $name"; $bad | ForEach-Object { Write-Host "     $_" } }

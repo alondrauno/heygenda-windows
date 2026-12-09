@@ -201,7 +201,7 @@ Put decisions in a policy in `Sync/MailPolicies.cs` (pure and testable). Keep `M
 | `--report-activity` | On exit, write the counts of optional-module work (`ModuleActivity`: mail syncs, mail connections, organizer requests, attachment reading, notes editor starts, trash purges, note picture downloads) to `logs\check.log` (`--home` runs only). |
 | `--check-modules` | Write which modules run, whether To-do works (a task is added and read back) and what the user was told about a module that could not start (`--home` runs only). |
 | `--check-notes-off` | Open a new note, type its title and at once turn Notes off as Settings → Features does; writes whether the note was saved (`--home` runs only). |
-| `--check-notes-off-unsaved` | The same, but the note is removed from the store first so its save fails: Notes must stay on with the note open until the explicit "turn off without saving" choice (`--home` runs only). |
+| `--check-notes-off-unsaved` | The same, but the note is removed from the store first so its save fails: Notes must stay on until the explicit "turn off without saving" choice (`--home` runs only). |
 
 Example: `HeyGenda.exe --demo --open=To-do --theme=dark --snapshot=todo.png --exit`.
 

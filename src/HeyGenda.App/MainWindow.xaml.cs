@@ -331,9 +331,12 @@ public partial class MainWindow : Window
         {
             await notes.DeleteForeverAsync([id]);
             var (first, problem) = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false);
-            var stillOn = _model.NotesOn && _model.Notes.HasNote && _model.WorkspaceName == "Notes";
+            // Notes must stay on and in view. (The note itself may close: it was removed from the store, as a
+            // deletion synced from another device would.)
+            var stillOn = _model.NotesOn && _model.WorkspaceName == "Notes";
+            var state = stillOn ? "kept on" : $"changed: on={_model.NotesOn} workspace={_model.WorkspaceName}";
             var (second, _) = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false, discardUnsavedNote: true);
-            WriteCheck($"notes-off-unsaved: {first} ({problem}; notes {(stillOn ? "kept on with the note open" : "changed")}) then {second} after the explicit choice (notes {(_model.NotesOn ? "on" : "off")}, workspace {_model.WorkspaceName})");
+            WriteCheck($"notes-off-unsaved: {first} ({problem}; notes {state}) then {second} after the explicit choice (notes {(_model.NotesOn ? "on" : "off")}, workspace {_model.WorkspaceName})");
             if (first != HeyGenda.Core.Features.ModuleSwitchResult.WorkNotSaved || !stillOn || second != HeyGenda.Core.Features.ModuleSwitchResult.Done || _model.NotesOn)
                 _exitCode = 6;
             return;
