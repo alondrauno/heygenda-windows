@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Turns on high contrast for this Windows session with SystemParametersInfo(SPI_SETHIGHCONTRAST), as Settings >
-  Accessibility > Contrast themes does, then takes the app's own snapshots of Mail with sample data (no --high-contrast:
+  Accessibility > Contrast themes does, then takes the app's own snapshots of Mail, To-do, Notes and Calendar with sample data (no --high-contrast:
   the app must notice the system setting). Each snapshot's report must say contrast=system and have no geometry or
   accessibility problem. High contrast is turned off again at the end. Runs only on a throwaway GitHub-hosted runner
   (it changes the session's display settings). Pictures go to artifacts\contrast-theme\.
@@ -44,6 +44,8 @@ try {
         "reader"  = @("--open=Mail", "--reader-details")
         "compact" = @("--open=Mail", "--width=1024", "--height=768")
         "todo"    = @("--open=To-do")
+        "notes"   = @("--open=Notes")
+        "calendar" = @("--open=Calendar")
     }
     foreach ($state in $states.Keys) {
         $png = Join-Path $out "$state-contrast.png"

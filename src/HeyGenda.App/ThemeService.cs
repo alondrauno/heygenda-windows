@@ -10,7 +10,10 @@ public static class ThemeService
     /// <summary>Demo snapshots: apply the high-contrast mapping even when Windows is not in a contrast theme.</summary>
     public static bool ForceHighContrast { get; set; }
 
-    public static bool IsHighContrast => ForceHighContrast || SystemParameters.HighContrast;
+    /// <summary>Snapshots (--high-contrast=&lt;name&gt;): the colors of that Windows contrast theme instead of the system's.</summary>
+    public static HeyGenda.Core.Layout.HighContrast.Scheme? ForcedScheme { get; set; }
+
+    public static bool IsHighContrast => ForceHighContrast || ForcedScheme is not null || SystemParameters.HighContrast;
 
     /// <summary>Re-applies the theme when Windows turns a contrast theme on or off.</summary>
     public static void Watch(Func<AppearanceSettings> appearance) =>
@@ -67,6 +70,12 @@ public static class ThemeService
     {
         foreach (var (key, role) in HeyGenda.Core.Layout.HighContrast.Roles)
         {
+            if (ForcedScheme is { } scheme && role != HeyGenda.Core.Layout.ContrastRole.Transparent)
+            {
+                palette[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(scheme.Color(role)));
+                continue;
+            }
+
             var color = role switch
             {
                 HeyGenda.Core.Layout.ContrastRole.Window => SystemColors.WindowColor,

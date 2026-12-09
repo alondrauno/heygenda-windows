@@ -13,7 +13,8 @@
     {"name": "design tokens, literals and contrast", "command": ["python", "-I", "tools/design_lint.py"]},
     {"name": "build", "command": ["dotnet", "build", "HeyGenda.slnx", "-c", "Release", "-v", "q", "-nologo"], "stopOnFailure": true},
     {"name": "unit, contract and UI design tests", "command": ["dotnet", "test", "HeyGenda.slnx", "-c", "Release", "--no-build", "-v", "q", "-nologo"]},
-    {"name": "screens: 9 screens x 2 themes x 3 window sizes (geometry, accessibility)", "command": ["python", "-I", "tools/ui_gate.py"]}
+    {"name": "screens: 9 screens x 2 themes x 3 window sizes, 5 screens at 175 and 200 %, Windows contrast theme colors (geometry, accessibility, theme colors)", "command": ["python", "-I", "tools/ui_gate.py"]}
   ],
-  "ciOnly": [{"name": "visual comparison", "where": "CI job ui-gate (A1_VISUAL=1 on windows-latest; baselines in tests/ui-baselines)"}]
+  "ciOnly": [{"name": "visual comparison", "where": "CI job ui-gate (A1_VISUAL=1 on windows-latest; baselines in tests/ui-baselines)"},
+             {"name": "real Windows contrast theme", "where": "CI job ui-gate (scripts/contrast-theme-check.ps1: High Contrast Black on the runner's session, contrast=system)"}]
 }

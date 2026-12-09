@@ -83,6 +83,20 @@ class Pictures(unittest.TestCase):
             self.assertIn("100.00 % of pixels differ", gate.visual_problem(a, c))
             self.assertIn("no reviewed baseline", gate.visual_problem(a, Path(d, "missing.png")))
 
+    def test_contrast_theme_pictures_must_use_the_theme_colors(self):
+        theme = gate.CONTRAST["aquatic"][1]
+        with tempfile.TemporaryDirectory() as d:
+            ok, gray, colored = Path(d, "ok.png"), Path(d, "gray.png"), Path(d, "colored.png")
+            png(ok, 20, 10, b"\x20\x20\x20\xff")  # the theme's Window color
+            png(gray, 20, 10, b"\x80\x80\x80\xff")  # a blend of Window and WindowText filling the picture
+            png(colored, 20, 10, b"\x6c\x6d\xb0\xff")  # not a theme color at all
+            self.assertIsNone(gate.contrast_problem(ok, theme))
+            self.assertIn("areas of a blend: #808080", gate.contrast_problem(gray, theme))
+            self.assertIn("not the contrast theme's colors", gate.contrast_problem(colored, theme))
+        colors = [gate.hex_rgb(c) for c in theme]
+        self.assertFalse(gate.off_theme((0x90, 0x90, 0x90), colors))  # an anti-aliased edge between text and window
+        self.assertTrue(gate.off_theme((0xB2, 0x6A, 0x00), colors))
+
     def test_the_dataset_document_is_stable(self):
         first, second = gate.todo_document(), gate.todo_document()
         self.assertEqual(first, second)

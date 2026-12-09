@@ -11,6 +11,30 @@ public enum ContrastRole { Window, WindowText, Highlight, HighlightText, HotTrac
 /// </summary>
 public static class HighContrast
 {
+    /// <summary>The system colors of a Windows contrast theme (#RRGGBB).</summary>
+    public sealed record Scheme(string Window, string WindowText, string Highlight, string HighlightText, string HotTrack)
+    {
+        public string Color(ContrastRole role) => role switch
+        {
+            ContrastRole.Window => Window,
+            ContrastRole.WindowText => WindowText,
+            ContrastRole.Highlight => Highlight,
+            ContrastRole.HighlightText => HighlightText,
+            ContrastRole.HotTrack => HotTrack,
+            _ => "",
+        };
+    }
+
+    /// <summary>
+    /// Colors of Windows 11 contrast themes (Settings → Accessibility → Contrast themes), for snapshots that show a
+    /// contrast theme without changing the machine's settings (--high-contrast=&lt;name&gt;; UI quality gate).
+    /// </summary>
+    public static IReadOnlyDictionary<string, Scheme> WindowsThemes { get; } = new Dictionary<string, Scheme>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["aquatic"] = new("#202020", "#FFFFFF", "#8EE3F0", "#263B50", "#75E9FC"),
+        ["desert"] = new("#FFFAEF", "#3D3D3D", "#903909", "#FFF5E3", "#1C5E75"),
+    };
+
     public static IReadOnlyDictionary<string, ContrastRole> Roles { get; } = new Dictionary<string, ContrastRole>(StringComparer.Ordinal)
     {
         ["ChromeBrush"] = ContrastRole.Window,

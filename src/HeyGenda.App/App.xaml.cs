@@ -128,6 +128,18 @@ public partial class App : Application
             && Enum.TryParse<ThemePreference>(theme["--theme=".Length..], ignoreCase: true, out var forced))
             Services.Config.Appearance.Theme = forced;
         ThemeService.ForceHighContrast = demo && Arguments.Contains("--high-contrast");
+        // --high-contrast=aquatic|desert (snapshot runs): the colors of that Windows contrast theme, without changing the
+        // machine's settings (UI quality gate, BL-011).
+        if (forceable && Arguments.FirstOrDefault(argument => argument.StartsWith("--high-contrast=", StringComparison.Ordinal)) is { } scheme)
+        {
+            if (!HeyGenda.Core.Layout.HighContrast.WindowsThemes.TryGetValue(scheme["--high-contrast=".Length..], out var colors))
+            {
+                Shutdown(2);
+                return;
+            }
+
+            ThemeService.ForcedScheme = colors;
+        }
         ThemeService.Apply(Services.Config.Appearance);
         ThemeService.Watch(() => Services.Config.Appearance);
         // The message reader's browser profile lives with the app's data (a temporary folder in demo mode).

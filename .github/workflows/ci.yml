@@ -55,7 +55,8 @@ jobs:
           if-no-files-found: ignore
 
   # UI quality gate (AL1-SPEC-0014 §10-§12; ui-gate.json lists the same checks for the local gate): design tokens,
-  # then the app's own snapshots of 9 screens x 2 themes x 3 window sizes with geometry and accessibility reports,
+  # then the app's own snapshots of 9 screens x 2 themes x 3 window sizes, 5 screens at 175 and 200 % and the screens
+  # under Windows contrast theme colors, with geometry, accessibility and theme-color reports,
   # and the 100 % pictures compared with the reviewed baselines in tests/ui-baselines.
   ui-gate:
     runs-on: windows-latest
@@ -80,11 +81,21 @@ jobs:
         env:
           A1_VISUAL: ${{ inputs.visual_candidates && '0' || '1' }}
         run: python -I tools/ui_gate.py
+      # A real Windows contrast theme on every push (MAIL-UI-ACCEPTANCE T02, BL-011): High Contrast Black switched on
+      # for this throwaway runner's session; the app must notice it by itself (contrast=system) and its screens stay
+      # clean. The local gate above checks every screen under the colors of two Windows contrast themes instead, without
+      # changing the machine's settings.
+      - name: Real Windows contrast theme
+        if: success() || failure()
+        shell: pwsh
+        run: ./scripts/contrast-theme-check.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ui-gate-evidence
-          path: artifacts/ui-gate/
+          path: |
+            artifacts/ui-gate/
+            artifacts/contrast-theme/
           retention-days: 30
 
   # Mail UI acceptance evidence (MAIL-UI-ACCEPTANCE T02, T21, T22), manual only: every mail state at every target size

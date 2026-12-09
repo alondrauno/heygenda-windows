@@ -603,7 +603,7 @@ public partial class MainWindow : Window
                 + $"{Environment.NewLine}account={_model.SelectedAccount}{Environment.NewLine}count={_model.CountText}{Environment.NewLine}connection={_model.ConnectionLabel}"
                 + $"{Environment.NewLine}single={Dock.Single}{Environment.NewLine}workspace={_model.WorkspaceName}{Environment.NewLine}view={_model.Todo.CurrentKey}"
                 + $"{Environment.NewLine}detail={_model.Todo.DetailTitle}"
-                + $"{Environment.NewLine}contrast={(ThemeService.ForceHighContrast ? "forced" : SystemParameters.HighContrast ? "system" : "off")}{Environment.NewLine}" + string.Join(Environment.NewLine, geometry));
+                + $"{Environment.NewLine}contrast={(ThemeService.ForcedScheme is not null ? "forced:" + App.Arguments.First(argument => argument.StartsWith("--high-contrast=", StringComparison.Ordinal))["--high-contrast=".Length..].ToLowerInvariant() : ThemeService.ForceHighContrast ? "forced" : SystemParameters.HighContrast ? "system" : "off")}{Environment.NewLine}" + string.Join(Environment.NewLine, geometry));
         }
 
         Trace("snapshot written");
