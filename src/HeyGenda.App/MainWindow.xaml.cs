@@ -1503,6 +1503,14 @@ public partial class MainWindow : Window
             var path = Path.Combine(folder, SafeFileName(row.FileName));
             await using (var file = File.Create(path))
                 await _model.SaveAttachmentAsync(row, file);
+            // Mail attachments come from the internet: the Mark of the Web makes SmartScreen, Office Protected View and
+            // script hosts treat them as untrusted (AL1-SPEC-0020 CTRL-13). %TEMP% is NTFS; if the mark cannot be kept,
+            // a file that can run code is not opened.
+            if (!HeyGenda.Persistence.MarkOfTheWeb.Apply(path) && HeyGenda.Core.Mail.ReaderPolicy.IsRisky(row.FileName))
+            {
+                Dialogs.Alert(this, $"Could not open “{row.FileName}” safely. Save it and scan it before opening.", "Hey Genda");
+                return;
+            }
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException or MailKit.ProtocolException or MailKit.Security.AuthenticationException)
@@ -1520,8 +1528,9 @@ public partial class MainWindow : Window
             return;
         try
         {
-            await using var file = File.Create(dialog.FileName);
-            await _model.SaveAttachmentAsync(row, file);
+            await using (var file = File.Create(dialog.FileName))
+                await _model.SaveAttachmentAsync(row, file);
+            HeyGenda.Persistence.MarkOfTheWeb.Apply(dialog.FileName); // untrusted origin (CTRL-13); FAT drives cannot keep the mark
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.Net.Sockets.SocketException or MailKit.ProtocolException or MailKit.Security.AuthenticationException)
         {
