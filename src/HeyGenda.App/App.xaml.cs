@@ -40,6 +40,8 @@ public partial class App : Application
 
         HeyGenda.Mail.MimeHeaders.EnsureCharsets();
         ShutdownMode = ShutdownMode.OnMainWindowClose;
+        // Mail attachments opened more than a day ago (CTRL13-03); in the background, skipping files still in use.
+        _ = Task.Run(() => HeyGenda.Persistence.OpenedAttachments.Prune(DateTime.UtcNow));
         DispatcherUnhandledException += (_, args) =>
         {
             try

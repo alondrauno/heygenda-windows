@@ -1542,9 +1542,9 @@ public partial class MainWindow : Window
             return;
         try
         {
-            // Opened from a private temporary folder; the file keeps its own name so Windows picks the right app.
-            var folder = Path.Combine(Path.GetTempPath(), "heygenda-open", Guid.NewGuid().ToString("N")[..8]);
-            Directory.CreateDirectory(folder);
+            // Opened from a private temporary folder; the file keeps its own name so Windows picks the right app. Folders
+            // older than a day are removed at the next start (OpenedAttachments, CTRL13-03).
+            var folder = HeyGenda.Persistence.OpenedAttachments.NewFolder();
             var path = Path.Combine(folder, SafeFileName(row.FileName));
             await using (var file = File.Create(path))
                 await _model.SaveAttachmentAsync(row, file);
