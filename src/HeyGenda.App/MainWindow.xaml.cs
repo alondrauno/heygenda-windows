@@ -98,6 +98,8 @@ public partial class MainWindow : Window
                 await CheckModulesAsync(problems);
             if (App.IsDiagnosticRun && App.Arguments.Contains("--check-notes-off"))
                 await CheckNotesOffAsync();
+            if (App.IsDiagnosticRun && App.Arguments.Contains("--check-notes-off-unsaved"))
+                await CheckNotesOffAsync(saveFails: true);
             if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--open-eml=", StringComparison.Ordinal)) is { } eml)
             {
                 if (model.MailOn)
@@ -296,9 +298,11 @@ public partial class MainWindow : Window
     /// <summary>
     /// Diagnostics (--check-notes-off, test T10): opens a new note, types its title, and at once (before the editor's own
     /// save pause of about half a second) turns Notes off the way Settings → Features does. The note must hold the typed
-    /// title by the time Notes is off.
+    /// title by the time Notes is off. With <paramref name="saveFails"/> (--check-notes-off-unsaved) the note is removed
+    /// from the store first, as another device's sync could, so the save fails: Notes must stay on with the note open
+    /// until the user explicitly turns it off without saving (spec SET-03, T10).
     /// </summary>
-    private async Task CheckNotesOffAsync()
+    private async Task CheckNotesOffAsync(bool saveFails = false)
     {
         if (!_model.NotesOn || !_model.Notes.IsAvailable || App.Services.NotesBoard is not { } notes)
         {
@@ -323,7 +327,19 @@ public partial class MainWindow : Window
 
         const string typed = "Typed just before Notes was turned off";
         var typing = await editor.TypeTitleForCheckAsync(typed);
-        var switched = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false);
+        if (saveFails && id is not null)
+        {
+            await notes.DeleteForeverAsync([id]);
+            var (first, problem) = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false);
+            var stillOn = _model.NotesOn && _model.Notes.HasNote && _model.WorkspaceName == "Notes";
+            var (second, _) = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false, discardUnsavedNote: true);
+            WriteCheck($"notes-off-unsaved: {first} ({problem}; notes {(stillOn ? "kept on with the note open" : "changed")}) then {second} after the explicit choice (notes {(_model.NotesOn ? "on" : "off")}, workspace {_model.WorkspaceName})");
+            if (first != HeyGenda.Core.Features.ModuleSwitchResult.WorkNotSaved || !stillOn || second != HeyGenda.Core.Features.ModuleSwitchResult.Done || _model.NotesOn)
+                _exitCode = 6;
+            return;
+        }
+
+        var switched = (await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false)).Result == HeyGenda.Core.Features.ModuleSwitchResult.Done;
         var saved = id is null ? null : await notes.GetAsync(id);
         var result = saved?.Title == typed ? "saved" : "lost";
         WriteCheck($"notes-off: {result} (typing {typing.Trim('"')}, switch {(switched ? "done" : "failed")}, notes {(_model.NotesOn ? "on" : "off")}, workspace {_model.WorkspaceName})");
@@ -507,6 +523,15 @@ public partial class MainWindow : Window
                 System.Windows.Input.Mouse.Synchronize();
                 await Task.Delay(200);
             }
+            // A message in the reader: wait until its body has loaded (WebView2 starts after the window), so the picture
+            // does not show an empty reader.
+            if (_model.IsMail && _model.SelectedMessage is not null && await ReaderBody.WaitForDocumentAsync(TimeSpan.FromSeconds(60)))
+                await Task.Delay(800);
+            // An open note: wait until the editor page has started and drawn the note (it starts with the first
+            // shown note), so the picture does not show an empty editor.
+            if (_model.IsNotes && _model.Notes.HasNote && _model.Notes.Editor is { } noteEditor
+                && await noteEditor.WaitReadyAsync(TimeSpan.FromSeconds(60)))
+                await Task.Delay(1500);
             Trace("var overlays = new List<(Frame");
             var overlays = new List<(FrameworkElement, System.Windows.Media.Imaging.BitmapSource)>();
             // The message body is drawn by WebView2 outside WPF's own rendering; take it from the screen instead.
@@ -518,7 +543,9 @@ public partial class MainWindow : Window
                 overlays.Add((noteSurface, notePicture));
             Trace("Shell.Snapshot.RenderElement((");
             Shell.Snapshot.RenderElement((FrameworkElement)Content, path, overlays);
+            Trace("AccessibilityCheck");
             File.WriteAllLines(path + ".a11y.txt", Shell.AccessibilityCheck.Run(this));
+            Trace("GeometryCheck");
             // The search results are a popup (its own window): written next to the snapshot as <name>.search.png.
             if (SearchResultsPopup.IsOpen && SearchResultsPopup.Child is FrameworkElement results)
                 Shell.Snapshot.RenderElement(results, Path.ChangeExtension(path, ".search.png"));
@@ -529,7 +556,8 @@ public partial class MainWindow : Window
             File.WriteAllText(path + ".txt", $"header {Header.ActualHeight:0} toolbar {Toolbar.ActualHeight:0} window {ActualWidth:0}x{ActualHeight:0} scale {displayScale:0.##}; {Shell.Snapshot.Measure(this)}"
                 + $"{Environment.NewLine}account={_model.SelectedAccount}{Environment.NewLine}count={_model.CountText}{Environment.NewLine}connection={_model.ConnectionLabel}"
                 + $"{Environment.NewLine}single={Dock.Single}{Environment.NewLine}workspace={_model.WorkspaceName}{Environment.NewLine}view={_model.Todo.CurrentKey}"
-                + $"{Environment.NewLine}detail={_model.Todo.DetailTitle}{Environment.NewLine}" + string.Join(Environment.NewLine, geometry));
+                + $"{Environment.NewLine}detail={_model.Todo.DetailTitle}"
+                + $"{Environment.NewLine}contrast={(ThemeService.ForceHighContrast ? "forced" : SystemParameters.HighContrast ? "system" : "off")}{Environment.NewLine}" + string.Join(Environment.NewLine, geometry));
         }
 
         Trace("snapshot written");

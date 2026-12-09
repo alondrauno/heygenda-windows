@@ -112,7 +112,7 @@ public partial class App : Application
         if (!demo && CommandLineSetup.Requested(Arguments))
         {
             var code = await CommandLineSetup.RunAsync(Services, Arguments);
-            var showWindow = Arguments.Any(argument => argument is "--sync" or "--perf" or "--check-modules" or "--check-notes-off" || argument.StartsWith("--snapshot=", StringComparison.Ordinal));
+            var showWindow = Arguments.Any(argument => argument is "--sync" or "--perf" or "--check-modules" or "--check-notes-off" or "--check-notes-off-unsaved" || argument.StartsWith("--snapshot=", StringComparison.Ordinal));
             if (code != 0 || (Arguments.Contains("--exit") && !showWindow))
             {
                 Shutdown(code);

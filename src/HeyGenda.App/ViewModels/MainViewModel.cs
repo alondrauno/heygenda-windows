@@ -121,14 +121,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>
     /// Settings → Features: turns a module on or off for this Windows user. Off with unsaved work: the open note is saved
-    /// first, so nothing typed is lost (spec SET-03, T10); a mail sync that already runs finishes. False when the choice
-    /// could not be saved (nothing changed).
+    /// first, so nothing typed is lost (spec SET-03, T10); a mail sync that already runs finishes. When the note cannot
+    /// be saved, Notes stays on and the result says so (the caller asks the user); <paramref name="discardUnsavedNote"/>
+    /// is that user's explicit choice to turn Notes off anyway.
     /// </summary>
-    public async Task<bool> SetModuleAsync(HeyGenda.Core.Features.OptionalModule module, bool on)
+    public async Task<(HeyGenda.Core.Features.ModuleSwitchResult Result, string? Problem)> SetModuleAsync(
+        HeyGenda.Core.Features.OptionalModule module, bool on, bool discardUnsavedNote = false)
     {
-        if (!on && module == HeyGenda.Core.Features.OptionalModule.Notes && Notes.HasNote)
-            await Notes.FlushAsync().ConfigureAwait(true);
-        return Features.Set(module, on);
+        Func<Task>? save = !on && module == HeyGenda.Core.Features.OptionalModule.Notes && Notes.HasNote ? Notes.FlushAsync : null;
+        return await HeyGenda.Core.Features.ModuleSwitch.ApplyAsync(on, save, () => Features.Set(module, on), discardUnsavedNote).ConfigureAwait(true);
     }
 
     /// <summary>Tries again to open Mail's local database after it failed (Settings → Features). True when Mail now works.</summary>

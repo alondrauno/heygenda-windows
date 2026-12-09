@@ -25,7 +25,7 @@ public sealed class ProcessFactAttribute : FactAttribute
 /// T10 the open note is saved before Notes is turned off; T12 restart and simulated sleep/wake and lock/unlock keep the
 /// choice and start nothing of a module that is off; T20 a module that is off does no work: the app's own counters
 /// (--report-activity) stay at zero and a local mail server sees no connection, while the same run with the module on
-/// does (positive control); T21 a module that cannot start leaves To-do working and tells the user.
+/// does (positive control), also when the mail server comes back mid-run (reconnect); T21 a module that cannot start leaves To-do working and tells the user.
 /// </summary>
 [Collection("app process")]
 public sealed class ModuleLifecycleProcessTests : IDisposable
@@ -72,6 +72,53 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
     }
 
     [ProcessFact]
+    public async Task T12_with_Mail_off_a_mail_server_that_comes_back_during_the_run_sees_no_connection()
+    {
+        // Reconnect: the account's server is unreachable when the app starts (nothing listens on its port), then becomes
+        // reachable mid-run, as after a network outage, with simulated sleep/wake and lock/unlock around it.
+        int port;
+        using (var probe = new CountingServer())
+            port = probe.Port;
+        await AddImapAccountAsync(port);
+        Assert.True(new FeatureStore(_home).Save(FeatureState.TodoOnly(FeatureOrigin.Settings), DateTimeOffset.UtcNow));
+
+        CountingServer? server = null;
+        try
+        {
+            var log = await RunAsync(["--sync", "--check-modules", "--report-activity"], observe: TimeSpan.FromSeconds(8),
+                midway: () => server = new CountingServer(port));
+            Assert.NotNull(server);
+            Assert.Contains("modules: todo=ready mail=off notes=off", log);
+            Assert.Contains("activity: mail-sync=0 mail-connection=0 mail-organizer-request=0", log);
+            Assert.Equal(0, server!.Connections);
+        }
+        finally
+        {
+            server?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// T12 (deterministic registration check): nothing in the app subscribes to network-change or power events, so a
+    /// reconnect or a wake cannot start work by itself; mail work starts only from start-up, F5 or the user, all gated by
+    /// the Mail module (T20 above observes it). A new subscription must be gated and then listed here.
+    /// </summary>
+    [Fact]
+    public void T12_no_network_or_power_event_can_start_module_work()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "HeyGenda.slnx")))
+            directory = directory.Parent;
+        Assert.NotNull(directory);
+        string[] events = ["NetworkChange.", "NetworkInformation.NetworkStatusChanged", "SystemEvents.PowerModeChanged", "SystemEvents.SessionSwitch", "WM_POWERBROADCAST", "0x0218", "RegisterPowerSettingNotification"];
+        var found = Directory.EnumerateFiles(Path.Combine(directory!.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(file => events.Where(name => File.ReadAllText(file).Contains(name, StringComparison.Ordinal)).Select(name => $"{Path.GetFileName(file)}: {name}"))
+            .ToList();
+        Assert.Empty(found);
+    }
+
+    [ProcessFact]
     public async Task T20_positive_control_with_Mail_on_the_same_sync_reaches_the_mail_server()
     {
         using var server = new CountingServer();
@@ -97,6 +144,26 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
         Assert.Contains("notes-trash-purge=1", on);
     }
 
+    // ------------------------------------------------------------------ T18
+
+    [ProcessFact]
+    public async Task T18_a_mail_file_and_module_links_with_the_modules_off_open_To_do_and_turn_nothing_on()
+    {
+        // The entry points from outside the app: a mail file (--open-eml, as "Open with"), and the registered link scheme
+        // with module-looking links (only invitation links are handled; nothing else opens or turns a module on).
+        var eml = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Mail", "M02-alternative.eml");
+        Assert.True(File.Exists(eml));
+        Assert.True(new FeatureStore(_home).Save(FeatureState.TodoOnly(FeatureOrigin.Settings), DateTimeOffset.UtcNow));
+
+        var log = await RunAsync(["heygenda://notes/open?id=1", "alondra1-dev://mail/inbox", "--open-eml=" + eml, "--check-modules", "--report-activity", "--exit"]);
+
+        Assert.Contains("modules: todo=ready mail=off notes=off workspaces=To-do current=To-do", log);
+        Assert.Contains("open-eml: Mail is off on this PC (Settings → Features); nothing was opened", log);
+        Assert.DoesNotContain("reader:", log);
+        Assert.Contains("activity: mail-sync=0 mail-connection=0 mail-organizer-request=0 mail-attachment-text=0 notes-editor-start=0", log);
+        Assert.Equal(FeatureState.TodoOnly(FeatureOrigin.Settings), new FeatureStore(_home).Load().State);
+    }
+
     // ------------------------------------------------------------------ T10
 
     [ProcessFact]
@@ -104,6 +171,13 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
     {
         var log = await RunAsync(["--features=notes", "--check-notes-off", "--exit"], timeout: TimeSpan.FromMinutes(3));
         Assert.Contains("notes-off: saved (typing typed, switch done, notes off, workspace To-do)", log);
+    }
+
+    [ProcessFact]
+    public async Task T10_a_note_that_cannot_be_saved_keeps_Notes_on_until_the_user_chooses_to_turn_it_off()
+    {
+        var log = await RunAsync(["--features=notes", "--check-notes-off-unsaved", "--exit"], timeout: TimeSpan.FromMinutes(3));
+        Assert.Contains("notes-off-unsaved: WorkNotSaved (The note no longer exists.; notes kept on with the note open) then Done after the explicit choice (notes off, workspace To-do)", log);
     }
 
     // ------------------------------------------------------------------ T21
@@ -163,7 +237,7 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
     }
 
     /// <summary>Runs the app in the test's --home folder and returns logs\check.log.</summary>
-    private async Task<string> RunAsync(string[] arguments, TimeSpan? observe = null, TimeSpan? timeout = null)
+    private async Task<string> RunAsync(string[] arguments, TimeSpan? observe = null, TimeSpan? timeout = null, Action? midway = null)
     {
         var info = new ProcessStartInfo(AppPath) { UseShellExecute = false };
         info.ArgumentList.Add("--home=" + _home);
@@ -178,6 +252,7 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
                 await Task.Delay(200);
             Assert.NotEqual(IntPtr.Zero, shown);
             await Task.Delay(window / 2);
+            midway?.Invoke();
             PowerEvents.SimulateSleepWakeAndLock(process.Id);
             await Task.Delay(window / 2);
             PowerEvents.Close(shown);
@@ -201,11 +276,12 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
     /// <summary>A local "mail server" that counts connections and closes each at once (the app's sync then fails fast).</summary>
     private sealed class CountingServer : IDisposable
     {
-        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly TcpListener _listener;
         private int _connections;
 
-        public CountingServer()
+        public CountingServer(int port = 0)
         {
+            _listener = new TcpListener(IPAddress.Loopback, port);
             _listener.Start();
             _ = AcceptAsync();
         }

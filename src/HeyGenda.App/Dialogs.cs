@@ -476,11 +476,28 @@ public static class Dialogs
                 try
                 {
                     // Off with unsaved work: the open note is saved first; a mail sync that already runs finishes.
-                    if (!await model.SetModuleAsync(module, on))
+                    // When the note cannot be saved, Notes stays on until the user chooses (spec SET-03, T10).
+                    var discard = false;
+                    while (true)
                     {
-                        check.IsChecked = !on;
-                        Alert(window, $"Your choice could not be saved, so {name} was not changed. Try again.", "Hey Genda");
-                        return;
+                        var (result, problem) = await model.SetModuleAsync(module, on, discard);
+                        if (result == HeyGenda.Core.Features.ModuleSwitchResult.Done)
+                            break;
+                        if (result == HeyGenda.Core.Features.ModuleSwitchResult.ChoiceNotSaved)
+                        {
+                            check.IsChecked = !on;
+                            Alert(window, $"Your choice could not be saved, so {name} was not changed. Try again.", "Hey Genda");
+                            return;
+                        }
+
+                        var answer = Choose(window, UnsavedNoteMessage(problem), "Notes", "Try again", "Keep Notes on", "Turn off without saving");
+                        if (answer == 2)
+                            discard = true;
+                        else if (answer != 0)
+                        {
+                            check.IsChecked = !on;
+                            return;
+                        }
                     }
 
                     status.Text = on ? "" : whenOff + (module == HeyGenda.Core.Features.OptionalModule.Mail && model.IsSyncing ? " A mail sync that was already running finishes; nothing new starts." : "");
@@ -1096,6 +1113,43 @@ public static class Dialogs
 
     public static MessageBoxResult Alert(string message, string title = "Hey Genda", MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None) =>
         Alert(null, message, title, buttons, image);
+
+    /// <summary>What Settings → Features says when the open note could not be saved before turning Notes off.</summary>
+    public static string UnsavedNoteMessage(string? problem) =>
+        "Your open note could not be saved" + (string.IsNullOrWhiteSpace(problem) ? "." : ": " + problem.Trim().TrimEnd('.') + ".")
+        + " Notes is still on and the note is still open, so nothing is lost yet. Try again, keep Notes on and copy your text,"
+        + " or turn Notes off without saving the latest edits.";
+
+    /// <summary>
+    /// A question with its own answers, in Hey Genda's style: returns the index of the chosen answer, or -1 when the
+    /// dialog is closed. The first answer is the default (Enter); Esc picks the second.
+    /// </summary>
+    public static int Choose(Window owner, string message, string title, params string[] answers)
+    {
+        var chosen = -1;
+        var window = Create(title, owner, 480, sizeToContent: true);
+        window.ResizeMode = ResizeMode.NoResize;
+        var panel = Panel(window);
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 20 });
+        var actions = Footer(window);
+        for (var i = answers.Length - 1; i >= 0; i--)
+        {
+            var index = i;
+            var button = index == 0 ? Primary(answers[index], Pick) : Button(answers[index], Pick);
+            button.IsDefault = index == 0;
+            button.IsCancel = index == 1;
+            actions.Children.Add(button);
+
+            void Pick()
+            {
+                chosen = index;
+                window.Close();
+            }
+        }
+
+        window.ShowDialog();
+        return chosen;
+    }
 
     // ---------- Shared dialog frame and building blocks ----------
 

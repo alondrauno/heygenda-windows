@@ -4,10 +4,11 @@
 
 .DESCRIPTION
   Renders demo data (fixed sample time, no network) at the spec's window sizes, in light and dark themes, at 100 %
-  and 125 % display scale (150 % and 200 % spot checks), in these states: inbox with a selected unread message,
+  and at 125, 150 and 200 % display scale (1600x900, every state), in these states: inbox with a selected unread message,
   plain-text message, rich HTML newsletter, blocked remote images, empty search, one pane at a time, and Settings.
   Every snapshot writes a geometry report (header and toolbar height, insets, toolbar center line and heights,
-  overflow, overlaps, pane gutter, column alignment); any FAIL line fails the run. Pictures go to
+  overflow, overlaps, pane gutter, column alignment) and an accessibility report (spoken names, 24x24 targets, nothing
+  cut at the side); any FAIL line or accessibility problem fails the run. Pictures go to
   artifacts\snapshot-matrix\<time>\ for review.
 #>
 param([string]$Exe, [switch]$Quick)
@@ -40,7 +41,10 @@ foreach ($theme in "dark", "light") {
     }
     foreach ($scale in "1.25", "1.5", "2") {
         if ($Quick -and $scale -ne "1.25") { continue }
-        $runs += @{ Theme = $theme; Width = 1600; Height = 900; Scale = $scale; State = "inbox" }
+        foreach ($state in $states.Keys) {
+            if ($Quick -and $state -notin "inbox", "rich") { continue }
+            $runs += @{ Theme = $theme; Width = 1600; Height = 900; Scale = $scale; State = $state }
+        }
         $runs += @{ Theme = $theme; Width = 1280; Height = 800; Scale = $scale; State = "rich" }
     }
 }
@@ -55,7 +59,9 @@ foreach ($run in $runs) {
     if (-not (Test-Path "$png")) { $failures += "${name}: no snapshot (exit $($process.ExitCode))"; continue }
     if ($run.State -eq "settings") { Write-Host "ok   $name (dialog)"; continue }
     $report = Get-Content "$png.txt" -Encoding UTF8
-    $bad = $report | Where-Object { $_ -like "FAIL *" }
+    $bad = @($report | Where-Object { $_ -like "FAIL *" })
+    # Accessibility report (Shell/AccessibilityCheck): the first line is the summary, every further line a problem.
+    if (Test-Path "$png.a11y.txt") { $bad += @(Get-Content "$png.a11y.txt" -Encoding UTF8 | Select-Object -Skip 1 | ForEach-Object { "a11y: $_" }) }
     if ($bad) { $failures += ($bad | ForEach-Object { "${name}: $_" }); Write-Host "FAIL $name"; $bad | ForEach-Object { Write-Host "     $_" } }
     else { Write-Host "ok   $name ($(($report | Where-Object { $_ -like 'single=*' }) -replace 'single=', 'panes: '))" }
 }

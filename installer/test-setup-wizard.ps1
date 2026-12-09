@@ -4,6 +4,7 @@
 #      choice handed to the app is exactly Mail (Notes stays off) and the installed app starts with To-do and Mail.
 #   2. Cancel on a new profile: tick Mail and Notes, Cancel, confirm. Nothing is installed and nothing is written.
 #   3. Cancel over a profile that already chose: the page is skipped and the saved choice is byte for byte unchanged.
+#   4. Keyboard only (T26): Enter, Alt+B, arrows and space take the wizard through a Notes-only install.
 # Runs only on a throwaway GitHub-hosted runner (it deletes the Hey Genda Dev data folder of the user it runs as) with
 # Windows PowerShell 5.1 (System.Windows.Automation):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File installer/test-setup-wizard.ps1 [-Setup artifacts/HeyGenda-dev-setup.exe]
@@ -231,6 +232,44 @@ $process.WaitForExit(60000) | Out-Null
 Expect "T07 existing choice: features page skipped and setup cancelled" $process.ExitCode 2   # Inno Setup: cancelled before installing
 Expect "T07 existing choice unchanged" (Get-FileHash (Join-Path $data "features.json")).Hash $before
 Expect "T07 existing choice: nothing handed off" (Test-Path $handoff) $false
+
+# ---------- 4. Keyboard only (T26) ----------
+# Enter presses the default button (Next, Install, Finish), Alt+B goes Back, and on "Choose your features" the option
+# list has the focus: arrows choose an option and the space bar ticks it. No mouse and no button message.
+function Keys($Wizard, [string]$Keys) {
+    [HeyGendaTest.Win]::SetForegroundWindow([IntPtr]$Wizard.Current.NativeWindowHandle) | Out-Null
+    Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait($Keys)
+    Start-Sleep -Milliseconds 600
+}
+Reset
+$process = StartWizard @()
+$w = Wizard
+WaitPage $w "Welcome to Hey Genda"
+Keys $w "{ENTER}"
+WaitPage $w "Select Destination Location"
+Keys $w "{ENTER}"
+WaitPage $w "Choose your features"
+Keys $w "{HOME}{DOWN}{DOWN} "
+Write-Host "    options after arrows and space: $(States $w)"
+Keys $w "%b"
+WaitPage $w "Select Destination Location"
+Keys $w "{ENTER}"
+WaitPage $w "Choose your features"
+Dump $w "features-page-keyboard.txt"
+Keys $w "{ENTER}"
+WaitPage $w "Select Additional Tasks"
+Keys $w "{ENTER}"
+WaitPage $w "Ready to Install"
+Keys $w "{ENTER}"
+WaitPage $w "Hey Genda is ready"
+Expect "T26 keyboard only: Notes chosen with arrows and space, kept across Alt+B (hand-off)" ((Get-Content $handoff -Raw).Trim()) '{"schemaVersion":1,"modules":{"todo":true,"mail":false,"notes":true},"origin":"installer"}'
+Keys $w "{ENTER}"
+$process.WaitForExit(60000) | Out-Null
+Expect "T26 keyboard only: setup exit code" $process.ExitCode 0
+Start-Sleep -Seconds 3
+Get-Process HeyGenda -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
+Start-Sleep -Seconds 1
 
 Reset
 Write-Host "Setup wizard test passed."

@@ -10,6 +10,10 @@ on:
         description: "Write candidate visual baselines (artifact ui-gate-evidence) instead of comparing; commit them only after review"
         type: boolean
         default: false
+      accessibility_evidence:
+        description: "Also run the mail UI evidence job: every size, 125/150/200 % and a real Windows contrast theme (changes the runner's display settings)"
+        type: boolean
+        default: false
   workflow_call: {}  # the release workflow runs every check first
 
 permissions:
@@ -51,7 +55,7 @@ jobs:
           if-no-files-found: ignore
 
   # UI quality gate (AL1-SPEC-0014 §10-§12; ui-gate.json lists the same checks for the local gate): design tokens,
-  # then the app's own snapshots of 7 screens x 2 themes x 3 window sizes with geometry and accessibility reports,
+  # then the app's own snapshots of 9 screens x 2 themes x 3 window sizes with geometry and accessibility reports,
   # and the 100 % pictures compared with the reviewed baselines in tests/ui-baselines.
   ui-gate:
     runs-on: windows-latest
@@ -81,6 +85,40 @@ jobs:
         with:
           name: ui-gate-evidence
           path: artifacts/ui-gate/
+          retention-days: 30
+
+  # Mail UI acceptance evidence (MAIL-UI-ACCEPTANCE T02, T21, T22), manual only: every mail state at every target size
+  # and at 125, 150 and 200 % in both themes (scripts/snapshot-matrix.ps1, geometry and accessibility reports), then
+  # Mail under a real Windows contrast theme switched on for the runner's session (scripts/contrast-theme-check.ps1).
+  accessibility-evidence:
+    if: github.event_name == 'workflow_dispatch' && inputs.accessibility_evidence
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build src/HeyGenda.App/HeyGenda.App.csproj -c Release
+      - name: Sizes, scales and themes (geometry and accessibility)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/HeyGenda.App/bin/Release -Recurse -Filter HeyGenda.exe | Select-Object -First 1 -ExpandProperty FullName
+          ./scripts/snapshot-matrix.ps1 -Exe $exe
+      - name: Real Windows contrast theme
+        if: success() || failure()
+        shell: pwsh
+        run: ./scripts/contrast-theme-check.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: accessibility-evidence
+          path: artifacts/
           retention-days: 30
 
   environments:
