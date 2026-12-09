@@ -54,6 +54,8 @@ public sealed partial class CloudController : ObservableObject
     public bool Available => Engine is not null;
     /// <summary>Cloud Sync is set up and on.</summary>
     public bool IsEnabled => _enabled;
+    /// <summary>A Cloud Sync run is in progress (a second request would only wait for it and run again).</summary>
+    public bool IsSyncing => Engine?.Status.State is SyncState.Syncing or SyncState.Bootstrapping;
     public Uri? BaseUri => Available ? _services.Config.Cloud.EffectiveUri() : null;
 
     /// <summary>Shown in the To-do toolbar only once Cloud Sync was set up.</summary>

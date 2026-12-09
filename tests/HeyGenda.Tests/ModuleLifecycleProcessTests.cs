@@ -23,7 +23,7 @@ public sealed class ProcessFactAttribute : FactAttribute
 /// <summary>
 /// Todo-first desktop spec §11 on the real app (HeyGenda.exe in a throwaway --home folder, synthetic data only):
 /// T10 the open note is saved before Notes is turned off; T12 restart and simulated sleep/wake and lock/unlock keep the
-/// choice and start nothing of a module that is off; T20 a module that is off does no work: the app's own counters
+/// choice and start nothing of a module that is off, and with Mail on a wake brings exactly one catch-up sync; T20 a module that is off does no work: the app's own counters
 /// (--report-activity) stay at zero and a local mail server sees no connection, while the same run with the module on
 /// does (positive control), also when the mail server comes back mid-run (reconnect); T21 a module that cannot start leaves To-do working and tells the user.
 /// </summary>
@@ -62,7 +62,7 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
         {
             // --sync asks for a mail sync as F5 would; the app stays open for an observation window with simulated
             // suspend/resume and session lock/unlock broadcasts, then closes normally.
-            var log = await RunAsync(["--sync", "--check-modules", "--report-activity"], observe: TimeSpan.FromSeconds(6));
+            var log = await RunAsync(["--sync", "--check-modules", "--report-activity"], observe: TimeSpan.FromSeconds(10));
             Assert.Contains("modules: todo=ready mail=off notes=off workspaces=To-do current=To-do", log);
             Assert.Contains("activity: mail-sync=0 mail-connection=0 mail-organizer-request=0 mail-attachment-text=0 notes-editor-start=0 notes-trash-purge=0 note-picture-download=0 (features todo)", log);
         }
@@ -85,7 +85,7 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
         CountingServer? server = null;
         try
         {
-            var log = await RunAsync(["--sync", "--check-modules", "--report-activity"], observe: TimeSpan.FromSeconds(8),
+            var log = await RunAsync(["--sync", "--check-modules", "--report-activity"], observe: TimeSpan.FromSeconds(10),
                 midway: () => server = new CountingServer(port));
             Assert.NotNull(server);
             Assert.Contains("modules: todo=ready mail=off notes=off", log);
@@ -98,13 +98,33 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
         }
     }
 
+    [ProcessFact]
+    public async Task T12_with_Mail_on_two_wakes_close_together_bring_exactly_one_catch_up_sync()
+    {
+        // The positive side of T12: Mail on, the start-up sync (--sync), then two simulated sleep/wake cycles in a row
+        // (four resume broadcasts): they settle into one catch-up sync, not one per broadcast.
+        using var server = new CountingServer();
+        await AddImapAccountAsync(server.Port);
+
+        // Control: the same run without a wake syncs once (the start-up sync).
+        var still = await RunAsync(["--features=mail", "--sync", "--check-modules", "--report-activity"], observe: TimeSpan.FromSeconds(14), wakes: 0);
+        Assert.Contains("activity: mail-sync=1 ", still);
+        File.Delete(Path.Combine(_home, "logs", "check.log"));
+
+        var log = await RunAsync(["--features=mail", "--sync", "--check-modules", "--report-activity"], observe: TimeSpan.FromSeconds(14), wakes: 2);
+
+        Assert.Contains("modules: todo=ready mail=on", log);
+        Assert.Contains("activity: mail-sync=2 ", log);
+        Assert.True(server.Connections > 0, "the mail server saw no connection");
+    }
+
     /// <summary>
-    /// T12 (deterministic registration check): nothing in the app subscribes to network-change or power events, so a
-    /// reconnect or a wake cannot start work by itself; mail work starts only from start-up, F5 or the user, all gated by
-    /// the Mail module (T20 above observes it). A new subscription must be gated and then listed here.
+    /// T12 (deterministic registration check): only WindowsSystemSignals listens to Windows network, power and session
+    /// events, and it only passes them on to ModuleReconnect, which asks each module whether it is on before any work
+    /// (ModuleReconnectTests). Any other listener could start work without that gate and fails this test.
     /// </summary>
     [Fact]
-    public void T12_no_network_or_power_event_can_start_module_work()
+    public void T12_no_network_or_power_event_can_start_module_work_outside_the_gated_catch_up()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "HeyGenda.slnx")))
@@ -115,7 +135,11 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .SelectMany(file => events.Where(name => File.ReadAllText(file).Contains(name, StringComparison.Ordinal)).Select(name => $"{Path.GetFileName(file)}: {name}"))
             .ToList();
-        Assert.Empty(found);
+        Assert.Equal(["WindowsSystemSignals.cs: NetworkChange.", "WindowsSystemSignals.cs: SystemEvents.PowerModeChanged", "WindowsSystemSignals.cs: SystemEvents.SessionSwitch"], found.Order(StringComparer.Ordinal));
+        var adapter = File.ReadAllText(Path.Combine(directory.FullName, "src", "HeyGenda.App", "Shell", "WindowsSystemSignals.cs"));
+        // The listener does no work itself: it only raises signals.
+        Assert.DoesNotContain("Sync", adapter, StringComparison.Ordinal);
+        Assert.DoesNotContain("Features", adapter.Replace("HeyGenda.Core.Features", "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
     [ProcessFact]
@@ -239,7 +263,7 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
     }
 
     /// <summary>Runs the app in the test's --home folder and returns logs\check.log.</summary>
-    private async Task<string> RunAsync(string[] arguments, TimeSpan? observe = null, TimeSpan? timeout = null, Action? midway = null)
+    private async Task<string> RunAsync(string[] arguments, TimeSpan? observe = null, TimeSpan? timeout = null, Action? midway = null, int wakes = 1)
     {
         var info = new ProcessStartInfo(AppPath) { UseShellExecute = false };
         info.ArgumentList.Add("--home=" + _home);
@@ -255,7 +279,8 @@ public sealed class ModuleLifecycleProcessTests : IDisposable
             Assert.NotEqual(IntPtr.Zero, shown);
             await Task.Delay(window / 2);
             midway?.Invoke();
-            PowerEvents.SimulateSleepWakeAndLock(process.Id);
+            for (var wake = 0; wake < wakes; wake++)
+                PowerEvents.SimulateSleepWakeAndLock(process.Id);
             await Task.Delay(window / 2);
             PowerEvents.Close(shown);
         }

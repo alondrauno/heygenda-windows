@@ -89,6 +89,7 @@ public partial class MainWindow : Window
             Trace("ApplyReaderColors();");
             ApplyReaderColors();
             WriteLaunchLog();
+            StartCatchUpAfterWakeAndReconnect();
             // A module that is on but could not start: To-do opens as usual and says so; Settings → Features offers to
             // try again or to turn it off (Todo-first desktop spec SET-02, T21).
             var problems = string.Join(" ", new[] { model.MailProblem, model.NotesProblem }.OfType<string>());
@@ -208,6 +209,34 @@ public partial class MainWindow : Window
         if (App.Services.TaskStore is { } store && !_model.IsDemo)
             _ = HeyGenda.App.Tasks.TodoDataActions.AutomaticBackupAsync(store);
     }
+
+    /// <summary>
+    /// After the machine wakes or the network returns, modules that are on catch up once (Todo-first desktop spec T12):
+    /// Mail syncs its accounts as F5 would, Cloud Sync syncs if it is on. A module that is off is never asked; signals
+    /// close together and a sync already running lead to no second one (<see cref="HeyGenda.Core.Features.ModuleReconnect"/>).
+    /// </summary>
+    private void StartCatchUpAfterWakeAndReconnect()
+    {
+        if (_reconnect is not null || _model.IsDemo)
+            return;
+        var signals = new Shell.WindowsSystemSignals(Dispatcher);
+        _reconnect = new HeyGenda.Core.Features.ModuleReconnect(signals,
+        [
+            new("Mail", () => _model.MailOn, async () =>
+            {
+                await _model.SyncAsync();
+                UpdateStatusDot();
+            }),
+            new("Cloud Sync", () => _model.Cloud.IsEnabled && !_model.Cloud.IsSyncing, async () => await _model.Cloud.SyncAsync()),
+        ]);
+        Closed += (_, _) =>
+        {
+            _reconnect.Dispose();
+            signals.Dispose();
+        };
+    }
+
+    private HeyGenda.Core.Features.ModuleReconnect? _reconnect;
 
     private void FillSelectors()
     {
