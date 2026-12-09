@@ -16,11 +16,11 @@ public static class BuildEnvironment
     public const string DisplayName = "Hey Genda Dev";
     /// <summary>Folder below %LOCALAPPDATA%: dev data never mixes with an installed prod app.</summary>
     public const string DataFolder = "alondra1-dev";
-    public const string ApiOrigin = "https://api.alondra1.dev";
+    public const string ApiOrigin = "https://api.heygenda.dev";
     /// <summary>The public website (plans, help) of this environment.</summary>
-    public const string WebsiteOrigin = "https://alondra1.dev";
+    public const string WebsiteOrigin = "https://heygenda.dev";
     public static readonly Uri[] DiscoveryUrls =
-        [new("https://config.alondra1.dev/manifest.json"), new("https://config2.alondra1.dev/manifest.json")];
+        [new("https://config.heygenda.dev/manifest.json"), new("https://config2.heygenda.dev/manifest.json")];
     /// <summary>Public keys of the dev discovery signer (heygenda-infra discovery/trust/dev.json).</summary>
     private const string TrustJson = """{"keys":[{"key_id":"dev-2026-1","environment":"dev","public_key":"9866fABqc4F5q2wLZ2WgMZ0KF5AUZwXepQo5KYqGCSw="}]}""";
 #else

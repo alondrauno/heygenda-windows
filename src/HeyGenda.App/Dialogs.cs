@@ -36,6 +36,7 @@ public static class Dialogs
     {
         var window = Create("Hey Genda", owner, 440, sizeToContent: true);
         var panel = Panel(window);
+        panel.Children.Add(BrandMark());
         panel.Children.Add(Title("Set up Hey Genda"));
         panel.Children.Add(Note("Add a mailbox or import your configuration to get started."));
         var actions = Footer(window);
@@ -54,11 +55,14 @@ public static class Dialogs
 
     // ---------- Settings ----------
 
-    public static void ShowSettings(Window owner, MainViewModel model, int page = 0)
+    /// <param name="section">The section to open by its name ("Background", "Cloud"…); Features when null or not shown.</param>
+    public static void ShowSettings(Window owner, MainViewModel model, string? section = null)
     {
         var window = Create("Settings", owner, 800, 640, scroll: false);
         window.MinWidth = 620;
         window.MinHeight = 480;
+        Action featuresChanged = () => { };
+        var features = FeaturesPage(window, model, () => featuresChanged());
 
         // Appearance
         var appearance = Page();
@@ -70,6 +74,7 @@ public static class Dialogs
         appearance.Children.Add(ButtonRow(
             Button("Edit light colors", () => EditPalette(window, model, true)),
             Button("Edit dark colors", () => EditPalette(window, model, false))));
+        appearance.Children.Add(Tasks.NavigationSettingsUi.Build(model.Todo));
 
         // Background
         var background = new BackgroundEditor(window, model);
@@ -263,6 +268,7 @@ public static class Dialogs
         // About: version, environment, diagnostics without personal data, and feedback (Dev-only spec §1.1 item 8).
         var about = Page();
         about.Children.Add(Title("About"));
+        about.Children.Add(BrandMark());
         var version = typeof(Dialogs).Assembly.GetName().Version?.ToString(3) ?? "?";
         about.Children.Add(Note($"{HeyGenda.Core.BuildEnvironment.DisplayName} {version} · {HeyGenda.Core.Diagnostics.EnvironmentLabel}"));
         var copied = Note("Version, environment and sync state. No email address, tasks, notes or mail.");
@@ -288,6 +294,7 @@ public static class Dialogs
         // Layout: section list on the left, the chosen section on the right; only the section scrolls.
         var pages = new (string Name, string Icon, UIElement Page)[]
         {
+            ("Features", "Todo", features),
             ("Appearance", "Settings", appearance), ("Background", "Image", backgroundPage), ("Mail", "Mail", mail), ("Accounts", "Contacts", accounts),
             ("Connections", "Refresh", connections), ("Data", "Archive", data), ("Cloud", "Upload", Cloud.CloudDialogs.Page(model)),
             ("Tags", "Tag", Tags.TagUi.ManagePage(model.TagBoard, () => window, tagId =>
@@ -329,7 +336,20 @@ public static class Dialogs
             scroll.Content = pages[nav.SelectedIndex].Page;
             scroll.ScrollToTop();
         };
-        nav.SelectedIndex = Math.Clamp(page, 0, pages.Length - 1);
+        // Sections of Mail (and of the accounts it connects) are shown only while Mail is on (Todo-first desktop spec).
+        string[] mailSections = ["Mail", "Accounts", "Connections", "Mail rules", "Blocked senders"];
+        void ShowSections()
+        {
+            for (var i = 0; i < pages.Length; i++)
+                ((ListBoxItem)nav.Items[i]).Visibility = mailSections.Contains(pages[i].Name) && !model.MailOn ? Visibility.Collapsed : Visibility.Visible;
+            if (nav.SelectedItem is ListBoxItem { Visibility: Visibility.Collapsed })
+                nav.SelectedIndex = 0;
+        }
+
+        featuresChanged = ShowSections;
+        var start = Array.FindIndex(pages, p => p.Name == section);
+        nav.SelectedIndex = start < 0 || (mailSections.Contains(pages[start].Name) && !model.MailOn) ? 0 : start;
+        ShowSections();
         Frames.TryGetValue(window, out var parts);
         parts!.Body.Content = grid;
 
@@ -375,6 +395,122 @@ public static class Dialogs
         window.ShowDialog();
 
         static StackPanel Page() => new() { Margin = new Thickness(24, 20, 24, 24), MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
+    }
+
+    // ---------- Features ----------
+
+    /// <summary>
+    /// Settings → Features (Todo-first desktop spec SET-01..03): To-do is always on; Mail and Notes are switched on or off
+    /// for this Windows user at once, without a restart. Turning a module off hides it and stops its work; nothing is
+    /// deleted, and turning it on again brings everything back.
+    /// </summary>
+    private static StackPanel FeaturesPage(Window window, MainViewModel model, Action changed)
+    {
+        var page = new StackPanel { Margin = new Thickness(24, 20, 24, 24), MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
+        page.Children.Add(Title("Features"));
+        page.Children.Add(Subtitle("Your Hey Genda experience", first: true));
+        page.Children.Add(Note("Choose which tools are available on this computer. Your choice stays on this computer and is not synced."));
+        if (model.Features.Recovered)
+            page.Children.Add(Note("Your earlier choice could not be read, so only To-do is on. Nothing was deleted: turn on the tools you use."));
+
+        var todo = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var always = new TextBlock { Text = "Always on", VerticalAlignment = VerticalAlignment.Top };
+        always.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        DockPanel.SetDock(always, Dock.Right);
+        todo.Children.Add(always);
+        var todoText = new StackPanel();
+        todoText.Children.Add(new TextBlock { Text = "To-do", FontWeight = FontWeights.SemiBold });
+        todoText.Children.Add(Note("Organize your tasks, lists and daily plans."));
+        todo.Children.Add(todoText);
+        System.Windows.Automation.AutomationProperties.SetName(todo, "To-do, always on");
+        page.Children.Add(todo);
+
+        page.Children.Add(Switch(HeyGenda.Core.Features.OptionalModule.Mail, "Mail", "Manage your email from Hey Genda, with the calendar and contacts of your mail accounts.",
+            "Your accounts, messages and passwords stay on this computer while Mail is off. To remove them, turn Mail on and remove the accounts in Accounts."));
+        page.Children.Add(Switch(HeyGenda.Core.Features.OptionalModule.Notes, "Notes", "Create and organize standalone notes.",
+            "Your notes stay on this computer and in your Hey Genda account while Notes is off. Task notes and checklists are part of To-do and are not affected."));
+        return page;
+
+        UIElement Switch(HeyGenda.Core.Features.OptionalModule module, string name, string description, string whenOff)
+        {
+            var box = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+            var check = Check(name, model.Features.State.IsOn(module));
+            ((TextBlock)check.Content).FontWeight = FontWeights.SemiBold;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(check, "Feature" + name);
+            System.Windows.Automation.AutomationProperties.SetHelpText(check, description);
+            box.Children.Add(check);
+            box.Children.Add(Note(description));
+            var status = Note(model.Features.State.IsOn(module) ? "" : whenOff);
+            status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            box.Children.Add(status);
+            // On but could not start (T21): say why, and offer to try again (Mail) or to turn it off (the switch).
+            var problem = module == HeyGenda.Core.Features.OptionalModule.Mail ? model.MailProblem : model.NotesProblem;
+            if (problem is not null)
+            {
+                var failed = Note(problem);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(failed, "Feature" + name + "Problem");
+                box.Children.Add(failed);
+                if (module == HeyGenda.Core.Features.OptionalModule.Mail)
+                {
+                    var retry = Button("Try again", async () =>
+                    {
+                        if (await model.RetryMailAsync())
+                        {
+                            box.Children.Remove(failed);
+                            changed();
+                        }
+                        else
+                            failed.Text = model.MailProblem ?? "";
+                    });
+                    retry.HorizontalAlignment = HorizontalAlignment.Left;
+                    retry.Margin = new Thickness(0, 6, 0, 0);
+                    System.Windows.Automation.AutomationProperties.SetAutomationId(retry, "FeatureMailRetry");
+                    box.Children.Add(retry);
+                }
+            }
+
+            check.Click += async (_, _) =>
+            {
+                var on = check.IsChecked == true;
+                check.IsEnabled = false;
+                try
+                {
+                    // Off with unsaved work: the open note is saved first; a mail sync that already runs finishes.
+                    // When the note cannot be saved, Notes stays on until the user chooses (spec SET-03, T10).
+                    var discard = false;
+                    while (true)
+                    {
+                        var (result, problem) = await model.SetModuleAsync(module, on, discard);
+                        if (result == HeyGenda.Core.Features.ModuleSwitchResult.Done)
+                            break;
+                        if (result == HeyGenda.Core.Features.ModuleSwitchResult.ChoiceNotSaved)
+                        {
+                            check.IsChecked = !on;
+                            Alert(window, $"Your choice could not be saved, so {name} was not changed. Try again.", "Hey Genda");
+                            return;
+                        }
+
+                        var answer = Choose(window, UnsavedNoteMessage(problem), "Notes", "Try again", "Keep Notes on", "Turn off without saving");
+                        if (answer == 2)
+                            discard = true;
+                        else if (answer != 0)
+                        {
+                            check.IsChecked = !on;
+                            return;
+                        }
+                    }
+
+                    status.Text = on ? "" : whenOff + (module == HeyGenda.Core.Features.OptionalModule.Mail && model.IsSyncing ? " A mail sync that was already running finishes; nothing new starts." : "");
+                    status.Visibility = status.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                    changed();
+                }
+                finally
+                {
+                    check.IsEnabled = true;
+                }
+            };
+            return box;
+        }
     }
 
     // ---------- Import ----------
@@ -978,6 +1114,43 @@ public static class Dialogs
     public static MessageBoxResult Alert(string message, string title = "Hey Genda", MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None) =>
         Alert(null, message, title, buttons, image);
 
+    /// <summary>What Settings → Features says when the open note could not be saved before turning Notes off.</summary>
+    public static string UnsavedNoteMessage(string? problem) =>
+        "Your open note could not be saved" + (string.IsNullOrWhiteSpace(problem) ? "." : ": " + problem.Trim().TrimEnd('.') + ".")
+        + " Notes is still on and the note is still open, so nothing is lost yet. Try again, keep Notes on and copy your text,"
+        + " or turn Notes off without saving the latest edits.";
+
+    /// <summary>
+    /// A question with its own answers, in Hey Genda's style: returns the index of the chosen answer, or -1 when the
+    /// dialog is closed. The first answer is the default (Enter); Esc picks the second.
+    /// </summary>
+    public static int Choose(Window owner, string message, string title, params string[] answers)
+    {
+        var chosen = -1;
+        var window = Create(title, owner, 480, sizeToContent: true);
+        window.ResizeMode = ResizeMode.NoResize;
+        var panel = Panel(window);
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 20 });
+        var actions = Footer(window);
+        for (var i = answers.Length - 1; i >= 0; i--)
+        {
+            var index = i;
+            var button = index == 0 ? Primary(answers[index], Pick) : Button(answers[index], Pick);
+            button.IsDefault = index == 0;
+            button.IsCancel = index == 1;
+            actions.Children.Add(button);
+
+            void Pick()
+            {
+                chosen = index;
+                window.Close();
+            }
+        }
+
+        window.ShowDialog();
+        return chosen;
+    }
+
     // ---------- Shared dialog frame and building blocks ----------
 
     /// <summary>
@@ -1058,6 +1231,24 @@ public static class Dialogs
         parts.Hint.ToolTip = detail;
         if (detail is not null)
             System.Windows.Automation.AutomationProperties.SetHelpText(parts.Hint, detail);
+    }
+
+    /// <summary>
+    /// The brand mark of the welcome and About pages (AL1-SPEC-0026 BRAND-05/09): the approved bird (D-027, decorative)
+    /// beside the two-tone wordmark, which carries the accessible name. Compact chrome uses the wordmark alone.
+    /// </summary>
+    internal static UIElement BrandMark()
+    {
+        var bird = new Image
+        {
+            Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/logo-128.png")),
+            Width = 48, Height = 48, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+        };
+        RenderOptions.SetBitmapScalingMode(bird, BitmapScalingMode.HighQuality);
+        var mark = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
+        mark.Children.Add(bird);
+        mark.Children.Add(new Controls.Wordmark { FontSize = 20, Margin = new Thickness(12, 0, 0, 2) });
+        return mark;
     }
 
     internal static TextBlock Title(string text) => new() { Text = text, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) };

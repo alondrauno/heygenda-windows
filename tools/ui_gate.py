@@ -43,6 +43,8 @@ EXPECT = {
     "planned": {"workspace": "To-do", "view": "smart:Planned"},
     "list": {"workspace": "To-do", "view": "list:"},
     "task": {"workspace": "To-do", "view": "list:", "detail": "Make a packing list"},
+    "myday-all": {"workspace": "To-do", "view": "smart:MyDay"},
+    "mail": {"workspace": "Mail"},
     "notes": {"workspace": "Notes"},
     "calendar": {"workspace": "Calendar"},
 }
@@ -51,9 +53,14 @@ SCREENS = {
     "planned": ["--open=To-do", "--select=smart:Planned"],
     "list": ["--open=To-do", "--select=list-name:Summer vacation"],
     "task": ["--open=To-do", "--select=list-name:Summer vacation", "--detail=Make a packing list"],
-    "notes": ["--open=Notes"],
-    "calendar": ["--open=Calendar"],
-    "settings": ["--open=To-do", "--dialog=settings"],
+    # A new profile is To-do only (Todo-first desktop spec): screens of the optional modules turn them on for the run.
+    # The same My Day with every module on (Todo-first desktop spec T22: To-do only and all modules), and Mail without
+    # an account (its geometry at 100, 125 and 150 %).
+    "myday-all": ["--features=mail,notes", "--open=To-do", "--select=smart:MyDay"],
+    "mail": ["--features=mail,notes", "--open=Mail"],
+    "notes": ["--features=mail,notes", "--open=Notes"],
+    "calendar": ["--features=mail,notes", "--open=Calendar"],
+    "settings": ["--open=To-do", "--dialog=settings"],  # opens on Settings > Features
 }
 
 

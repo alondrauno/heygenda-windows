@@ -60,8 +60,13 @@ public static class GeometryCheck
             Check("pane tops", Math.Abs(a.Top - b.Top) <= tolerance || Math.Abs(a.Left - b.Left) <= tolerance, $"{a.Top:0.#} / {b.Top:0.#}");
         }
 
-        if (parts.ColumnHeader is { IsVisible: true } header && parts.Messages is { } messages
-            && messages.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem { IsVisible: true } row)
+        // The first message row with text columns (a group heading such as "Work" or "Last month" has none).
+        var row = parts.Messages is { } messages
+            ? Enumerable.Range(0, Math.Min(messages.Items.Count, 20))
+                .Select(index => messages.ItemContainerGenerator.ContainerFromIndex(index) as ListBoxItem)
+                .FirstOrDefault(item => item is { IsVisible: true } && TextColumns(item).Any())
+            : null;
+        if (parts.ColumnHeader is { IsVisible: true } header && row is not null && TextColumns(header).Any())
         {
             var headerColumns = TextColumns(header).Select(item => Bounds(item).Left).ToList();
             var rowColumns = TextColumns(row).Select(item => Bounds(item).Left).ToList();

@@ -25,6 +25,21 @@ public static class HeyGendaBranding
         return g;
     }
 
+    // The two-tone wordmark (D-029, AL1-SPEC-0026): "Hey" in the light theme's primary text (#2A2940), "Genda" in its
+    // accent text, the link token (#55569E). Draws from (x, y), or centered on x when center is true.
+    static void Wordmark(Graphics g, Font font, float x, float y, bool center)
+    {
+        StringFormat f = (StringFormat)StringFormat.GenericTypographic.Clone();
+        f.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
+        float hey = g.MeasureString("Hey ", font, PointF.Empty, f).Width;
+        float genda = g.MeasureString("Genda", font, PointF.Empty, f).Width;
+        if (center) x -= (hey + genda) / 2f;
+        using (SolidBrush text = new SolidBrush(C(0x2A2940)))
+            g.DrawString("Hey ", font, text, x, y, f);
+        using (SolidBrush accent = new SolidBrush(C(0x55569E)))
+            g.DrawString("Genda", font, accent, x + hey, y, f);
+    }
+
     // Side panel shown on the Welcome and Finish pages (base size 164 x 314).
     public static void Wizard(string birdPath, string outPath, int w, int h)
     {
@@ -75,11 +90,10 @@ public static class HeyGendaBranding
             StringFormat center = new StringFormat();
             center.Alignment = StringAlignment.Center;
             using (Font title = new Font("Segoe UI Semibold", 22 * s, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (SolidBrush tb = new SolidBrush(C(0x2A2940)))
-                g.DrawString("Hey Genda", title, tb, new RectangleF(0, 160 * s, w, 34 * s), center);
+                Wordmark(g, title, w / 2f, 160 * s, true);
             using (Font tag = new Font("Segoe UI", 10.5f * s, FontStyle.Regular, GraphicsUnit.Pixel))
             using (SolidBrush mb = new SolidBrush(C(0x5F5E7A)))
-                g.DrawString("Mail " + (char)0xB7 + " Calendar " + (char)0xB7 + " To-do", tag, mb, new RectangleF(0, 192 * s, w, 18 * s), center);
+                g.DrawString("To-do " + (char)0xB7 + " Calendar " + (char)0xB7 + " Mail", tag, mb, new RectangleF(0, 192 * s, w, 18 * s), center);
             using (Pen accent = new Pen(C(0xF1C2AA), 2 * s))
                 g.DrawLine(accent, w / 2f - 14 * s, 216 * s, w / 2f + 14 * s, 216 * s);
 
@@ -133,11 +147,10 @@ public static class HeyGendaBranding
             }
             g.DrawImage(bird, 110, 40, 300, 300);
             using (Font title = new Font("Segoe UI Semibold", 104, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (SolidBrush tb = new SolidBrush(C(0x2A2940)))
-                g.DrawString("Hey Genda", title, tb, 455, 88);
+                Wordmark(g, title, 470, 88, false);
             using (Font tag = new Font("Segoe UI", 32, FontStyle.Regular, GraphicsUnit.Pixel))
             using (SolidBrush mb = new SolidBrush(C(0x5F5E7A)))
-                g.DrawString("Local-first mail, calendar, and to-do for Windows", tag, mb, 466, 236);
+                g.DrawString("Your everyday tasks, simply organized. On Windows.", tag, mb, 466, 236);
             using (Pen accent = new Pen(C(0xF1C2AA), 5))
                 g.DrawLine(accent, 470, 300, 560, 300);
             bmp.Save(outPath, ImageFormat.Png);

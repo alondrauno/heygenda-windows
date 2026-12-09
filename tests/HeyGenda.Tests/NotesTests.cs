@@ -324,6 +324,44 @@ public sealed class NotesTests : IAsyncDisposable
         Assert.Equal(0, await _store.PendingCountAsync(CancellationToken.None));
     }
 
+    /// <summary>
+    /// Todo-first desktop T20: while Notes is off, note records still arrive (one feed with the tasks, nothing lost) but
+    /// no picture of a note is downloaded, also on later syncs; once Notes is on again, the waiting pictures arrive.
+    /// </summary>
+    [Fact]
+    public async Task T20_with_Notes_off_no_note_picture_is_downloaded_until_Notes_is_on_again()
+    {
+        await OpenAsync();
+        var tasks = new TaskBoard(_store, _clock, TimeZoneInfo.Utc);
+        await tasks.LoadAsync();
+        var (engine, cloud, uploaded) = Engine(tasks);
+        var notesOn = false;
+        engine.NotesActive = () => notesOn;
+        var png = Png(9);
+        var sha = NoteAssets.Hash(png);
+        uploaded[sha] = png;
+        var phoneNote = new JsonObject
+        {
+            ["id"] = "phone2", ["title"] = "From the phone", ["body"] = "Hi", ["doc"] = Doc("From the phone"), ["assets"] = new JsonArray(sha),
+            ["createdUtc"] = "2026-11-24T08:00:00Z", ["modifiedUtc"] = "2026-11-24T08:00:00Z",
+        };
+        cloud.BootstrapItems = "[" + Feed("note", "phone2", 3, phoneNote) + "]";
+        bool Downloaded() => cloud.Paths.Contains("GET /v1/note-assets/" + sha);
+
+        await engine.EnableAsync("01a209c9-4fe9-7666-a5f5-145014a54198");
+        await engine.SyncNowAsync();
+
+        Assert.NotNull(await _notes.GetAsync("phone2"));
+        Assert.False(Downloaded(), "no picture request while Notes is off");
+        Assert.False(_assets.HasFile(sha));
+
+        notesOn = true;
+        await engine.SyncNowAsync();
+
+        Assert.True(Downloaded());
+        Assert.True(_assets.HasFile(sha));
+    }
+
     [Fact]
     public async Task A_note_edited_on_two_devices_keeps_both_versions()
     {

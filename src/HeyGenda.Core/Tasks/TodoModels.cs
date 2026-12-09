@@ -183,9 +183,23 @@ public sealed class TaskPreferences
     public bool NotificationsEnabled { get; set; } = true;
     public int SnoozeMinutes { get; set; } = 10;
 
+    /// <summary>Smart views on top of the sidebar, in order (AL1-SPEC-0024 §4); see <see cref="SidebarNavigation"/>.</summary>
+    public List<SmartView> PinnedViews { get; set; } = [.. SidebarNavigation.DefaultPinned];
+
+    /// <summary>Smart views left out of the sidebar; restored in Settings or the sidebar menu.</summary>
+    public List<SmartView> HiddenViews { get; set; } = [];
+
+    /// <summary>Whether "More views" is expanded (collapsed by default).</summary>
+    public bool MoreViewsOpen { get; set; }
+
+    /// <summary>Show My lists above the pinned views.</summary>
+    public bool ListsFirst { get; set; }
+
     public TaskPreferences Clone()
     {
         var copy = (TaskPreferences)MemberwiseClone();
+        copy.PinnedViews = [.. PinnedViews];
+        copy.HiddenViews = [.. HiddenViews];
         copy.SortByView = new Dictionary<string, TaskSortMode>(SortByView);
         copy.SortDescendingByView = new Dictionary<string, bool>(SortDescendingByView);
         return copy;

@@ -330,7 +330,7 @@ public sealed class MailBodyView : Grid
         {
             if (!HtmlAvailable)
                 return false;
-            if (_web?.CoreWebView2 is { } core && core.Source == _currentUrl)
+            if (_web?.CoreWebView2 is { } core && core.Source == _currentUrl && _currentNavigationDone)
             {
                 await Task.Delay(400);
                 return true;

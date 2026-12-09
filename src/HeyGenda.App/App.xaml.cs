@@ -10,6 +10,9 @@ public partial class App : Application
     public static AppServices Services { get; private set; } = null!;
     public static string[] Arguments { get; private set; } = [];
 
+    /// <summary>A sample-data run or a run in an explicit --home folder: diagnostics flags apply; a normal start ignores them.</summary>
+    public static bool IsDiagnosticRun { get; private set; }
+
     /// <summary>The app's clock for to-do, notes, tags and the calendar: the system clock, or a fixed moment for snapshots.</summary>
     public static HeyGenda.Core.Ports.IClock Clock { get; private set; } = new HeyGenda.Core.Ports.SystemClock();
 
@@ -62,9 +65,31 @@ public partial class App : Application
             HeyGenda.Core.Demo.SampleCatalog.AccountCount = Math.Clamp(count, 2, 15);
         if (demo || Arguments.Contains("--perf"))
             home = Path.Combine(Path.GetTempPath(), "heygenda-fixtures", Guid.NewGuid().ToString("N"));
+        // Diagnostics for demo runs and for an explicit --home folder (snapshots, marketing captures); a normal start
+        // never reads them. --clock=<ISO 8601 moment>: a fixed clock, so dates in snapshots are the same on every run
+        // (UI quality gate). Set before the services open the boards, which keep the clock they are given.
+        var forceable = demo || Arguments.Any(argument => argument.StartsWith("--home=", StringComparison.Ordinal));
+        IsDiagnosticRun = forceable;
+        HeyGenda.App.Shell.ShellWindow.AllowLargerThanScreen = forceable && Arguments.Any(argument => argument.StartsWith("--snapshot=", StringComparison.Ordinal));
+        if (forceable && Arguments.FirstOrDefault(argument => argument.StartsWith("--clock=", StringComparison.Ordinal)) is { } clock
+            && DateTimeOffset.TryParse(clock["--clock=".Length..], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var moment))
+            Clock = new HeyGenda.Core.Ports.FixedClock(moment);
+        // Optional modules for this run only, never saved: sample data shows everything; --features=todo|mail|notes (comma
+        // separated) sets them for snapshot runs in an explicit --home folder. A normal start uses the saved choice.
+        HeyGenda.Core.Features.FeatureState? sessionFeatures = demo ? new(true, true, HeyGenda.Core.Features.FeatureOrigin.Session) : null;
+        if (forceable && Arguments.FirstOrDefault(argument => argument.StartsWith("--features=", StringComparison.Ordinal)) is { } chosenFeatures)
+        {
+            sessionFeatures = HeyGenda.Core.Features.FeatureFile.ParseModuleList(chosenFeatures["--features=".Length..], HeyGenda.Core.Features.FeatureOrigin.Session);
+            if (sessionFeatures is null)
+            {
+                Shutdown(2);
+                return;
+            }
+        }
+
         try
         {
-            Services = await AppServices.CreateAsync(home);
+            Services = await AppServices.CreateAsync(home, sessionFeatures);
             // A crash that ended the app last time (marker): counted now with its own session and time; then this run's
             // fatal crashes leave a new marker as the process ends (analytics spec §4 app quality).
             var marker = Path.Combine(Services.Home, "crash-marker.json");
@@ -88,7 +113,7 @@ public partial class App : Application
         if (!demo && CommandLineSetup.Requested(Arguments))
         {
             var code = await CommandLineSetup.RunAsync(Services, Arguments);
-            var showWindow = Arguments.Any(argument => argument is "--sync" or "--perf" || argument.StartsWith("--snapshot=", StringComparison.Ordinal));
+            var showWindow = Arguments.Any(argument => argument is "--sync" or "--perf" or "--check-modules" or "--check-notes-off" or "--check-notes-off-unsaved" || argument.StartsWith("--snapshot=", StringComparison.Ordinal));
             if (code != 0 || (Arguments.Contains("--exit") && !showWindow))
             {
                 Shutdown(code);
@@ -96,16 +121,10 @@ public partial class App : Application
             }
         }
 
-        // Diagnostics for demo runs and for an explicit --home folder (snapshots, marketing captures): --theme=light|dark
-        // overrides the theme for this session; a normal start never reads it.
-        var forceable = demo || Arguments.Any(argument => argument.StartsWith("--home=", StringComparison.Ordinal));
+        // --theme=light|dark overrides the theme for this session (demo runs and an explicit --home folder only).
         if (forceable && Arguments.FirstOrDefault(argument => argument.StartsWith("--theme=", StringComparison.Ordinal)) is { } theme
             && Enum.TryParse<ThemePreference>(theme["--theme=".Length..], ignoreCase: true, out var forced))
             Services.Config.Appearance.Theme = forced;
-        // --clock=<ISO 8601 moment>: a fixed clock, so dates in snapshots are the same on every run (UI quality gate).
-        if (forceable && Arguments.FirstOrDefault(argument => argument.StartsWith("--clock=", StringComparison.Ordinal)) is { } clock
-            && DateTimeOffset.TryParse(clock["--clock=".Length..], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var moment))
-            Clock = new HeyGenda.Core.Ports.FixedClock(moment);
         ThemeService.ForceHighContrast = demo && Arguments.Contains("--high-contrast");
         ThemeService.Apply(Services.Config.Appearance);
         ThemeService.Watch(() => Services.Config.Appearance);
@@ -125,6 +144,21 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _stopLinks.Cancel();
+        // --report-activity (diagnostics runs only, test T20): how much work of each optional module this run did, as
+        // counts only, in logs\check.log of the --home folder.
+        if (IsDiagnosticRun && Arguments.Contains("--report-activity") && Services is not null)
+        {
+            try
+            {
+                var logs = Path.Combine(Services.Home, "logs");
+                Directory.CreateDirectory(logs);
+                File.AppendAllText(Path.Combine(logs, "check.log"), $"{DateTimeOffset.Now:O} activity: {HeyGenda.Core.Features.ModuleActivity.Report()} (features {Services.Features.State.ModuleList}){Environment.NewLine}");
+            }
+            catch (IOException)
+            {
+            }
+        }
+
         base.OnExit(e);
     }
 

@@ -12,6 +12,12 @@ public static class ShellWindow
     private const int MonitorDefaultToNearest = 2;
     private const int WmGetMinMaxInfo = 0x0024;
 
+    /// <summary>
+    /// Snapshot runs only: a window may be larger than the screen. Windows otherwise keeps a window within the screen
+    /// (WM_GETMINMAXINFO), so a 1920 px snapshot on a 1024x768 build machine came out 1044x788 and was not that size.
+    /// </summary>
+    public static bool AllowLargerThanScreen { get; set; }
+
     public static void Attach(Window window)
     {
         var chrome = new System.Windows.Shell.WindowChrome
@@ -25,6 +31,9 @@ public static class ShellWindow
         System.Windows.Shell.WindowChrome.SetWindowChrome(window, chrome);
         window.SourceInitialized += (_, _) =>
         {
+            // A subclass sees WM_GETMINMAXINFO before WPF does: WPF limits Width to the largest size it was told.
+            if (AllowLargerThanScreen)
+                LetGrowPastScreen(window);
             if (PresentationSource.FromVisual(window) is HwndSource source)
                 source.AddHook((IntPtr _, int message, IntPtr _, IntPtr lParam, ref bool handled) =>
                 {
@@ -129,6 +138,36 @@ public static class ShellWindow
         Marshal.StructureToPtr(minMax, lParam, true);
         return IntPtr.Zero;
     }
+
+    /// <summary>Snapshot runs: lets the window grow past the screen from now on (see <see cref="AllowLargerThanScreen"/>).</summary>
+    public static void LetGrowPastScreen(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (AllowLargerThanScreen && handle != IntPtr.Zero)
+            SetWindowSubclass(handle, LargerThanScreen, 1, IntPtr.Zero);
+    }
+
+    private delegate IntPtr SubclassProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, IntPtr id, IntPtr data);
+
+    // Kept in a static field so the delegate Windows calls is never collected.
+    private static readonly SubclassProc LargerThanScreen = (hwnd, message, wParam, lParam, _, _) =>
+    {
+        if (message == WmGetMinMaxInfo)
+        {
+            var minMax = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            minMax.ptMaxTrackSize.x = Math.Max(minMax.ptMaxTrackSize.x, 8192);
+            minMax.ptMaxTrackSize.y = Math.Max(minMax.ptMaxTrackSize.y, 8192);
+            Marshal.StructureToPtr(minMax, lParam, true);
+        }
+
+        return DefSubclassProc(hwnd, message, wParam, lParam);
+    };
+
+    [DllImport("comctl32.dll")]
+    private static extern bool SetWindowSubclass(IntPtr hwnd, SubclassProc proc, nuint id, IntPtr data);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

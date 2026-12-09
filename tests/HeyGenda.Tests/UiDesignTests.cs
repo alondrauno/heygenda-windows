@@ -189,6 +189,54 @@ public class UiDesignTests
         }
     }
 
+    // ---------- Brand (AL1-SPEC-0026, D-029) ----------
+
+    [Fact]
+    public void Header_shows_the_text_wordmark_and_no_bird()
+    {
+        var window = XDocument.Load(Path.Combine(App, "MainWindow.xaml"));
+        XNamespace ui = "clr-namespace:HeyGenda.App.Controls";
+        var header = window.Descendants(Wpf + "Grid").Single(element => (string?)element.Attribute(Xaml + "Name") == "Header");
+        var wordmark = Assert.Single(header.Descendants(ui + "Wordmark"));
+        Assert.Equal("Wordmark", (string?)wordmark.Attribute(Xaml + "Name"));
+        // Compact chrome: no picture at all in the header (the bird is for icons, welcome and About), same height.
+        Assert.Empty(header.Descendants(Wpf + "Image"));
+        Assert.DoesNotContain("logo-", header.ToString(), StringComparison.Ordinal);
+        Assert.Equal("{StaticResource HeaderHeight}", (string?)header.Attribute("Height"));
+        // Welcome and About show the bird beside the same wordmark.
+        var dialogs = File.ReadAllText(Path.Combine(App, "Dialogs.cs"));
+        Assert.Equal(2, Regex.Matches(dialogs, @"Children\.Add\(BrandMark\(\)\)").Count);
+    }
+
+    [Fact]
+    public void Wordmark_is_two_tone_live_text_with_one_accessible_name()
+    {
+        string? text = null, name = null, weight = null;
+        object? hey = null, genda = null;
+        var thread = new Thread(() =>
+        {
+            var wordmark = new HeyGenda.App.Controls.Wordmark();
+            var runs = wordmark.Inlines.OfType<System.Windows.Documents.Run>().ToList();
+            text = string.Concat(runs.Select(run => run.Text));
+            name = System.Windows.Automation.AutomationProperties.GetName(wordmark);
+            weight = wordmark.FontWeight.ToString();
+            hey = runs[0].ReadLocalValue(System.Windows.Documents.TextElement.ForegroundProperty);
+            genda = runs[^1].ReadLocalValue(System.Windows.Documents.TextElement.ForegroundProperty);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Equal("Hey Genda", text);
+        Assert.Equal("Hey Genda", name);
+        Assert.Equal("SemiBold", weight);
+        // Theme brushes by reference, so the colors follow light and dark: primary text, then accent text (link token).
+        Assert.Equal("TextBrush", ResourceKey(hey));
+        Assert.Equal("BlueBrush", ResourceKey(genda));
+
+        static string? ResourceKey(object? value) =>
+            value?.GetType().GetProperty("ResourceKey", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(value) as string;
+    }
+
     // ---------- Themes ----------
 
     [Fact]
@@ -225,6 +273,7 @@ public class UiDesignTests
         Check("MutedBrush", "SubtleBrush", 4.5);
         Check("BlueBrush", "SelectedBrush", 4.5);
         Check("BlueBrush", "SurfaceBrush", 4.5);
+        Check("BlueBrush", "ChromeBrush", 4.5);        // "Genda" of the header wordmark (D-029)
         Check("OnBrandBrush", "BrandBrush", 4.5);
         Check("DangerBrush", "SurfaceBrush", 4.5);
         Check("SuccessBrush", "SurfaceBrush", 3);

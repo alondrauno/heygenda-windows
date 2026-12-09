@@ -46,6 +46,12 @@ public partial class MainWindow : Window
                 SetGrouping(model.Messages, model.GroupProperty);
         };
         model.ComposeRequested += ShowCompose;
+        // A module turned on or off in Settings → Features: tabs and lists follow at once (no restart).
+        model.FeaturesChanged += () =>
+        {
+            FillSelectors();
+            UpdateStatusDot();
+        };
         model.SettingsRequested += () => Dialogs.ShowSettings(this, model);
         Loaded += async (_, _) => { model.Track(HeyGenda.Core.Telemetry.UsageEvent.Launched(first: false)); await model.Cloud.StartAsync(); };
         model.AccountRequested += account => Dialogs.ShowAccount(this, model, account);
@@ -83,8 +89,24 @@ public partial class MainWindow : Window
             Trace("ApplyReaderColors();");
             ApplyReaderColors();
             WriteLaunchLog();
+            // A module that is on but could not start: To-do opens as usual and says so; Settings → Features offers to
+            // try again or to turn it off (Todo-first desktop spec SET-02, T21).
+            var problems = string.Join(" ", new[] { model.MailProblem, model.NotesProblem }.OfType<string>());
+            if (problems.Length > 0)
+                model.Todo.Toast(problems);
+            if (App.IsDiagnosticRun && App.Arguments.Contains("--check-modules"))
+                await CheckModulesAsync(problems);
+            if (App.IsDiagnosticRun && App.Arguments.Contains("--check-notes-off"))
+                await CheckNotesOffAsync();
+            if (App.IsDiagnosticRun && App.Arguments.Contains("--check-notes-off-unsaved"))
+                await CheckNotesOffAsync(saveFails: true);
             if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--open-eml=", StringComparison.Ordinal)) is { } eml)
-                await OpenMessageFileAsync(eml["--open-eml=".Length..].Trim('"'));
+            {
+                if (model.MailOn)
+                    await OpenMessageFileAsync(eml["--open-eml=".Length..].Trim('"'));
+                else
+                    WriteCheck("open-eml: Mail is off on this PC (Settings → Features); nothing was opened");
+            }
             // Diagnostics: --account=<name> picks the Mail account; --sync syncs every account once at start (before a
             // --snapshot), as F5 would; --send-check sends between the first two manual accounts. Results go to logs\check.log.
             if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--account=", StringComparison.Ordinal)) is { } chosen)
@@ -118,7 +140,8 @@ public partial class MainWindow : Window
                 ExitAfterDiagnostics();
             else if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--snapshot=", StringComparison.Ordinal)) is { } snapshot)
                 await SnapshotAsync(snapshot["--snapshot=".Length..]);
-            else if (model.Config.Accounts.Count == 0 && !model.IsDemo && !App.Arguments.Contains("--demo"))
+            // The mail setup prompt belongs to Mail: a Todo-only start opens My Day without it (Todo-first desktop spec).
+            else if (model.MailOn && model.Config.Accounts.Count == 0 && !model.IsDemo && !App.Arguments.Contains("--demo"))
                 Dialogs.ShowWelcome(this, model);
         };
     }
@@ -247,6 +270,89 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Diagnostics (--check-modules, tests T20 and T21): which modules run, whether To-do works (a task is added and read
+    /// back) and what the user was told. One line each in logs\check.log; no content.
+    /// </summary>
+    private async Task CheckModulesAsync(string problems)
+    {
+        var todo = "unavailable";
+        if (App.Services.Tasks is { } board)
+        {
+            var lists = board.Snapshot().Lists;
+            if ((lists.FirstOrDefault(list => list.IsDefault) ?? lists.FirstOrDefault()) is { } list)
+            {
+                var task = await board.AddTaskAsync(list.Id, "Module check");
+                todo = board.Tasks.Any(t => t.Id == task.Id) ? "ready" : "lost";
+            }
+        }
+
+        static string State(bool chosen, bool running, string? error) => !chosen ? "off" : error is not null ? "failed" : running ? "on" : "not-running";
+        WriteCheck($"modules: todo={todo} mail={State(App.Services.Features.Mail, _model.MailOn, App.Services.MailStartError)} "
+            + $"notes={State(App.Services.Features.Notes, _model.NotesOn && _model.Notes.IsAvailable, App.Services.NotesStartError)} "
+            + $"workspaces={string.Join(",", _model.Workspaces.Select(w => w.Name))} current={_model.WorkspaceName}");
+        if (problems.Length > 0)
+            WriteCheck("told: " + problems);
+    }
+
+    /// <summary>
+    /// Diagnostics (--check-notes-off, test T10): opens a new note, types its title, and at once (before the editor's own
+    /// save pause of about half a second) turns Notes off the way Settings → Features does. The note must hold the typed
+    /// title by the time Notes is off. With <paramref name="saveFails"/> (--check-notes-off-unsaved) the note is removed
+    /// from the store first, as another device's sync could, so the save fails: Notes must stay on with the note open
+    /// until the user explicitly turns it off without saving (spec SET-03, T10).
+    /// </summary>
+    private async Task CheckNotesOffAsync(bool saveFails = false)
+    {
+        if (!_model.NotesOn || !_model.Notes.IsAvailable || App.Services.NotesBoard is not { } notes)
+        {
+            WriteCheck("notes-off: Notes is not on");
+            _exitCode = 6;
+            return;
+        }
+
+        _model.SelectWorkspace("Notes");
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        while (_model.Notes.Editor is null && DateTime.UtcNow < deadline)
+            await Task.Delay(100);
+        // A new note opens the editor (it starts when a note is first shown).
+        await _model.Notes.NewNoteAsync();
+        var id = _model.Notes.OpenId;
+        if (_model.Notes.Editor is not { } editor || !await editor.WaitReadyAsync(deadline - DateTime.UtcNow))
+        {
+            WriteCheck("notes-off: the editor did not start");
+            _exitCode = 6;
+            return;
+        }
+
+        const string typed = "Typed just before Notes was turned off";
+        if (saveFails && id is not null)
+        {
+            // Remove the note from the store first, then type: the edit is unsaved and can no longer be saved
+            // (typing first could be saved by the editor's own autosave before the removal).
+            await notes.DeleteForeverAsync([id]);
+            await editor.TypeTitleForCheckAsync(typed);
+            var (first, problem) = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false);
+            // Notes must stay on and in view. (The note itself may close: it was removed from the store, as a
+            // deletion synced from another device would.)
+            var stillOn = _model.NotesOn && _model.WorkspaceName == "Notes";
+            var state = stillOn ? "kept on" : $"changed: on={_model.NotesOn} workspace={_model.WorkspaceName}";
+            var (second, _) = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false, discardUnsavedNote: true);
+            WriteCheck($"notes-off-unsaved: {first} ({problem}; notes {state}) then {second} after the explicit choice (notes {(_model.NotesOn ? "on" : "off")}, workspace {_model.WorkspaceName})");
+            if (first != HeyGenda.Core.Features.ModuleSwitchResult.WorkNotSaved || !stillOn || second != HeyGenda.Core.Features.ModuleSwitchResult.Done || _model.NotesOn)
+                _exitCode = 6;
+            return;
+        }
+
+        var typing = await editor.TypeTitleForCheckAsync(typed);
+        var switched = (await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false)).Result == HeyGenda.Core.Features.ModuleSwitchResult.Done;
+        var saved = id is null ? null : await notes.GetAsync(id);
+        var result = saved?.Title == typed ? "saved" : "lost";
+        WriteCheck($"notes-off: {result} (typing {typing.Trim('"')}, switch {(switched ? "done" : "failed")}, notes {(_model.NotesOn ? "on" : "off")}, workspace {_model.WorkspaceName})");
+        if (result != "saved" || _model.NotesOn)
+            _exitCode = 6;
+    }
+
     private void WriteLaunchLog()
     {
         try
@@ -320,12 +426,23 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task SnapshotAsync(string path)
     {
+        Shell.ShellWindow.LetGrowPastScreen(this);
         if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--width=", StringComparison.Ordinal)) is { } width
             && double.TryParse(width["--width=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pixels))
             Width = pixels;
         if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--height=", StringComparison.Ordinal)) is { } height
             && double.TryParse(height["--height=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tall))
             Height = tall;
+        if (Width > ActualWidth + 1 || Height > ActualHeight + 1)
+        {
+            // WPF limited the size to what Windows last allowed; the resize made Windows ask again (a snapshot run
+            // may be larger than the screen), so ask for the size once more.
+            var (wanted, tallWanted) = (Width, Height);
+            Width = ActualWidth - 1;
+            Height = ActualHeight - 1;
+            UpdateLayout();
+            (Width, Height) = (wanted, tallWanted);
+        }
         // --scale=1.25|1.5|2: lay out and render at that display scale, as Windows would at 125/150/200 %.
         if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--scale=", StringComparison.Ordinal)) is { } scaleArgument
             && double.TryParse(scaleArgument["--scale=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var scale)
@@ -393,19 +510,20 @@ public partial class MainWindow : Window
             {
                 "compose" => () => Dialogs.ShowCompose(this, _model, null),
                 "settings" => () => Dialogs.ShowSettings(this, _model),
-                "background" => () => Dialogs.ShowSettings(this, _model, 1),
-                "mail" => () => Dialogs.ShowSettings(this, _model, 2),
-                "tags" => () => Dialogs.ShowSettings(this, _model, 7),
-                "rules" => () => Dialogs.ShowSettings(this, _model, 8),
-                "blocked" => () => Dialogs.ShowSettings(this, _model, 9),
+                "background" => () => Dialogs.ShowSettings(this, _model, "Background"),
+                "mail" => () => Dialogs.ShowSettings(this, _model, "Mail"),
+                "tags" => () => Dialogs.ShowSettings(this, _model, "Tags"),
+                "rules" => () => Dialogs.ShowSettings(this, _model, "Mail rules"),
+                "blocked" => () => Dialogs.ShowSettings(this, _model, "Blocked senders"),
                 "rule" => () => HeyGenda.App.Rules.RuleUi.Edit(this, _model, _model.Rules?.Rules.FirstOrDefault()),
                 "filters" => () => Dialogs.ShowMailFilters(this, _model),
                 "account" => () => Dialogs.ShowAccount(this, _model, null),
                 "welcome" => () => Dialogs.ShowWelcome(this, _model),
+                "about" => () => Dialogs.ShowSettings(this, _model, "About"),
                 "conflict" => () => _ = HeyGenda.App.Notes.NotesSamples.ShowConflictAsync(this, _model.Notes),
                 "plan" => () => HeyGenda.App.Tasks.PlanUi.Show(this, _model),
                 "planpreview" => () => HeyGenda.App.Tasks.PlanUi.Show(this, _model, HeyGenda.App.Tasks.PlanUi.SampleDraft()),
-                "usage" => () => Dialogs.ShowSettings(this, _model, HeyGenda.App.Tasks.PlanUi.UsagePageIndex),
+                "usage" => () => Dialogs.ShowSettings(this, _model, HeyGenda.App.Tasks.PlanUi.UsageSection),
                 "list" => () => HeyGenda.App.Tasks.TodoDialogs.Prompt(this, "New list", "Name (emoji welcome)", "Untitled list"),
                 "alert" => () => Dialogs.Alert(this, "Replace the account list with this file? Existing account modes stay as they are, and saved mail is not deleted.", "Hey Genda", MessageBoxButton.OKCancel),
                 _ => () => { },
@@ -422,6 +540,15 @@ public partial class MainWindow : Window
                 System.Windows.Input.Mouse.Synchronize();
                 await Task.Delay(200);
             }
+            // A message in the reader: wait until its body has loaded (WebView2 starts after the window), so the picture
+            // does not show an empty reader.
+            if (_model.IsMail && _model.SelectedMessage is not null && await ReaderBody.WaitForDocumentAsync(TimeSpan.FromSeconds(60)))
+                await Task.Delay(800);
+            // An open note: wait until the editor page has started and drawn the note (it starts with the first
+            // shown note), so the picture does not show an empty editor.
+            if (_model.IsNotes && _model.Notes.HasNote && _model.Notes.Editor is { } noteEditor
+                && await noteEditor.WaitReadyAsync(TimeSpan.FromSeconds(60)))
+                await Task.Delay(1500);
             Trace("var overlays = new List<(Frame");
             var overlays = new List<(FrameworkElement, System.Windows.Media.Imaging.BitmapSource)>();
             // The message body is drawn by WebView2 outside WPF's own rendering; take it from the screen instead.
@@ -433,7 +560,9 @@ public partial class MainWindow : Window
                 overlays.Add((noteSurface, notePicture));
             Trace("Shell.Snapshot.RenderElement((");
             Shell.Snapshot.RenderElement((FrameworkElement)Content, path, overlays);
+            Trace("AccessibilityCheck");
             File.WriteAllLines(path + ".a11y.txt", Shell.AccessibilityCheck.Run(this));
+            Trace("GeometryCheck");
             // The search results are a popup (its own window): written next to the snapshot as <name>.search.png.
             if (SearchResultsPopup.IsOpen && SearchResultsPopup.Child is FrameworkElement results)
                 Shell.Snapshot.RenderElement(results, Path.ChangeExtension(path, ".search.png"));
@@ -444,7 +573,8 @@ public partial class MainWindow : Window
             File.WriteAllText(path + ".txt", $"header {Header.ActualHeight:0} toolbar {Toolbar.ActualHeight:0} window {ActualWidth:0}x{ActualHeight:0} scale {displayScale:0.##}; {Shell.Snapshot.Measure(this)}"
                 + $"{Environment.NewLine}account={_model.SelectedAccount}{Environment.NewLine}count={_model.CountText}{Environment.NewLine}connection={_model.ConnectionLabel}"
                 + $"{Environment.NewLine}single={Dock.Single}{Environment.NewLine}workspace={_model.WorkspaceName}{Environment.NewLine}view={_model.Todo.CurrentKey}"
-                + $"{Environment.NewLine}detail={_model.Todo.DetailTitle}{Environment.NewLine}" + string.Join(Environment.NewLine, geometry));
+                + $"{Environment.NewLine}detail={_model.Todo.DetailTitle}"
+                + $"{Environment.NewLine}contrast={(ThemeService.ForceHighContrast ? "forced" : SystemParameters.HighContrast ? "system" : "off")}{Environment.NewLine}" + string.Join(Environment.NewLine, geometry));
         }
 
         Trace("snapshot written");
@@ -620,7 +750,7 @@ public partial class MainWindow : Window
         Add(_model.IsMail ? $"This folder: {_model.ScopeTitle}" : $"Only {SearchScopes.ModuleName(search.Module)}", SearchReach.Module);
         if (_model.IsMail)
             Add("All mail (every account and folder on this PC)", SearchReach.AllMail);
-        Add("All of Hey Genda (Mail, Calendar, To-do, Notes, Contacts)", SearchReach.All);
+        Add($"All of Hey Genda ({string.Join(", ", SearchScopes.AllModules.Where(m => _model.IsWorkspaceOn(SearchScopes.WorkspaceOf(m))).Select(SearchScopes.ModuleName))})", SearchReach.All);
         menu.PlacementTarget = button;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
@@ -1335,7 +1465,7 @@ public partial class MainWindow : Window
         }
 
         menu.Items.Add(Command("Sync now", "Refresh", _model.SyncCommand, "F5"));
-        if (_model.SelectedMessage is not null && _model.Notes.IsAvailable)
+        if (_model.SelectedMessage is not null && _model.Notes.IsAvailable && _model.NotesOn)
         {
             menu.Items.Add(Command("Create note from this email", "Notes", null, action: () => _ = _model.CreateNoteFromMailAsync(withPictures: false)));
             if (_model.Attachments.Any(a => a.IsPicture))
@@ -1418,6 +1548,14 @@ public partial class MainWindow : Window
             var path = Path.Combine(folder, SafeFileName(row.FileName));
             await using (var file = File.Create(path))
                 await _model.SaveAttachmentAsync(row, file);
+            // Mail attachments come from the internet: the Mark of the Web makes SmartScreen, Office Protected View and
+            // script hosts treat them as untrusted (AL1-SPEC-0020 CTRL-13). %TEMP% is NTFS; if the mark cannot be kept,
+            // a file that can run code is not opened.
+            if (!HeyGenda.Persistence.MarkOfTheWeb.Apply(path) && HeyGenda.Core.Mail.ReaderPolicy.IsRisky(row.FileName))
+            {
+                Dialogs.Alert(this, $"Could not open “{row.FileName}” safely. Save it and scan it before opening.", "Hey Genda");
+                return;
+            }
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException or MailKit.ProtocolException or MailKit.Security.AuthenticationException)
@@ -1435,8 +1573,9 @@ public partial class MainWindow : Window
             return;
         try
         {
-            await using var file = File.Create(dialog.FileName);
-            await _model.SaveAttachmentAsync(row, file);
+            await using (var file = File.Create(dialog.FileName))
+                await _model.SaveAttachmentAsync(row, file);
+            HeyGenda.Persistence.MarkOfTheWeb.Apply(dialog.FileName); // untrusted origin (CTRL-13); FAT drives cannot keep the mark
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.Net.Sockets.SocketException or MailKit.ProtocolException or MailKit.Security.AuthenticationException)
         {

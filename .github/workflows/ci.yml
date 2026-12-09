@@ -10,6 +10,10 @@ on:
         description: "Write candidate visual baselines (artifact ui-gate-evidence) instead of comparing; commit them only after review"
         type: boolean
         default: false
+      accessibility_evidence:
+        description: "Also run the mail UI evidence job: every size, 125/150/200 % and a real Windows contrast theme (changes the runner's display settings)"
+        type: boolean
+        default: false
   workflow_call: {}  # the release workflow runs every check first
 
 permissions:
@@ -37,8 +41,12 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
       - run: dotnet restore HeyGenda.slnx
       - run: dotnet build HeyGenda.slnx -c Release --no-restore
-      # Includes ContractSchemaTests, which keep contract/schemas and contract/fixtures in step with the model.
-      - run: dotnet test HeyGenda.slnx -c Release --no-build --logger trx --results-directory TestResults
+      # Includes ContractSchemaTests, which keep contract/schemas and contract/fixtures in step with the model, and the
+      # app-process tests (HEYGENDA_PROCESS_TESTS): the real app in a throwaway --home folder for the optional-module
+      # lifecycle (Todo-first desktop spec T10, T12, T20, T21).
+      - run: dotnet test HeyGenda.slnx -c Release --no-build --logger trx --logger "console;verbosity=normal" --results-directory TestResults
+        env:
+          HEYGENDA_PROCESS_TESTS: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -47,7 +55,7 @@ jobs:
           if-no-files-found: ignore
 
   # UI quality gate (AL1-SPEC-0014 §10-§12; ui-gate.json lists the same checks for the local gate): design tokens,
-  # then the app's own snapshots of 7 screens x 2 themes x 3 window sizes with geometry and accessibility reports,
+  # then the app's own snapshots of 9 screens x 2 themes x 3 window sizes with geometry and accessibility reports,
   # and the 100 % pictures compared with the reviewed baselines in tests/ui-baselines.
   ui-gate:
     runs-on: windows-latest
@@ -79,6 +87,40 @@ jobs:
           path: artifacts/ui-gate/
           retention-days: 30
 
+  # Mail UI acceptance evidence (MAIL-UI-ACCEPTANCE T02, T21, T22), manual only: every mail state at every target size
+  # and at 125, 150 and 200 % in both themes (scripts/snapshot-matrix.ps1, geometry and accessibility reports), then
+  # Mail under a real Windows contrast theme switched on for the runner's session (scripts/contrast-theme-check.ps1).
+  accessibility-evidence:
+    if: github.event_name == 'workflow_dispatch' && inputs.accessibility_evidence
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet build src/HeyGenda.App/HeyGenda.App.csproj -c Release
+      - name: Sizes, scales and themes (geometry and accessibility)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/HeyGenda.App/bin/Release -Recurse -Filter HeyGenda.exe | Select-Object -First 1 -ExpandProperty FullName
+          ./scripts/snapshot-matrix.ps1 -Exe $exe
+      - name: Real Windows contrast theme
+        if: success() || failure()
+        shell: pwsh
+        run: ./scripts/contrast-theme-check.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: accessibility-evidence
+          path: artifacts/
+          retention-days: 30
+
   environments:
     # Both builds (completion spec v1.1 §8.2): each must contain only its own environment's endpoints.
     runs-on: windows-latest
@@ -108,6 +150,43 @@ jobs:
           dotnet publish src/HeyGenda.App/HeyGenda.App.csproj -c Release -r win-x64 --self-contained false -p:HeyGendaEnvironment=prod -p:ContinuousIntegrationBuild=true -p:DebugType=none -o out/prod-files
           python scripts/legacy_brand_scan.py --self-test
           python scripts/legacy_brand_scan.py --artifact out/prod-files
+
+  installer:
+    # Package test of the dev setup (Todo-first desktop spec §11, §12): builds the real setup and installs, updates and
+    # reinstalls it silently with each module choice, asking the installed app what it uses. GitHub-hosted only: it
+    # installs for the runner's user and deletes that user's Hey Genda Dev data folder.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install Inno Setup 6
+        run: choco install innosetup --no-progress -y
+      - name: Build the dev setup
+        shell: pwsh
+        run: ./installer/publish.ps1 -Environment dev
+      - name: Install, update and reinstall with each module choice; a second Windows user
+        shell: pwsh
+        timeout-minutes: 15   # a hang (a setup waiting for input) fails here, with its log, instead of at the job limit
+        run: ./installer/test-setup.ps1
+      - name: Setup wizard with UI Automation (Back keeps the choice, Cancel changes nothing)
+        if: success() || failure()   # independent of the silent package test: report both
+        shell: powershell
+        timeout-minutes: 15
+        run: ./installer/test-setup-wizard.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: setup-wizard-evidence
+          path: ${{ runner.temp }}/setup-wizard/
+          if-no-files-found: ignore
 
   docs-links:
     runs-on: ubuntu-latest

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/heygenda-banner.png" alt="Hey Genda: local-first mail, calendar, and to-do for Windows" width="880">
+  <img src="docs/images/heygenda-banner.png" alt="Hey Genda: your everyday tasks, simply organized. On Windows." width="880">
 </p>
 
 [![ci](https://github.com/alondrauno/heygenda-windows/actions/workflows/ci.yml/badge.svg)](https://github.com/alondrauno/heygenda-windows/actions/workflows/ci.yml)
@@ -99,8 +99,8 @@ require a passing report for exactly the staged tree; `python -I tools/quality_g
 - `python -I tools/design_lint.py`: every brush in `Themes/Light.xaml` and `Themes/Dark.xaml` is the pinned
   design-system token (`design/`, mapped in `design/token-map.json`), no other color literals unless listed with a
   reason, tag palette and contrast in both themes.
-- `python -I tools/ui_gate.py`: the app's own `--snapshot` of My Day, Planned, a list, a task with steps, Notes,
-  Calendar and Settings, in both themes at 1024×640 (100 %), 1366×768 (125 %) and 1920×1080 (150 %), with the shared
+- `python -I tools/ui_gate.py`: the app's own `--snapshot` of My Day (To-do only and with every module), Planned, a
+  list, a task with steps, Mail without an account, Notes, Calendar and Settings, in both themes at 1024×640 (100 %), 1366×768 (125 %) and 1920×1080 (150 %), with the shared
   synthetic dataset (`tests/ui-dataset.json`, imported with `--import-todo`) and a fixed clock (`--clock=`). Each
   snapshot's geometry report (`Shell/GeometryCheck`) and accessibility report (`Shell/AccessibilityCheck`: spoken
   names, 24×24 targets, nothing cut at the side) must be clean; with `A1_VISUAL=1` (CI) the 100 % pictures are compared

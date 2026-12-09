@@ -54,10 +54,8 @@
         </Grid.ColumnDefinitions>
 
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Image Source="Assets/logo-64.png" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality"
-                 AutomationProperties.Name="Hey Genda" IsHitTestVisible="False"/>
-          <TextBlock x:Name="Wordmark" Text="Hey Genda" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0,0,1"
-                     Foreground="{DynamicResource TextBrush}" Visibility="{Binding ShowWordmark, Converter={StaticResource BoolVis}}"/>
+          <!-- Compact chrome: the two-tone text wordmark only, no bird (D-029, AL1-SPEC-0026 BRAND-05). -->
+          <ui:Wordmark x:Name="Wordmark" FontSize="16" Margin="0,0,0,1" Visibility="{Binding ShowWordmark, Converter={StaticResource BoolVis}}"/>
           <Border Style="{StaticResource Chip}" Margin="8,0,0,0" Visibility="{Binding IsDemo, Converter={StaticResource BoolVis}}">
             <TextBlock Text="Demo" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
           </Border>
@@ -785,7 +783,7 @@
                                Foreground="{DynamicResource TextBrush}"/>
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <Button x:Name="ReaderSenderButton" Style="{StaticResource ColumnHeaderButton}" FontSize="14" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left"
+                    <Button x:Name="ReaderSenderButton" Style="{StaticResource ColumnHeaderButton}" FontSize="14" MinHeight="24" VerticalContentAlignment="Center" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Left"
                             Click="ReaderSender_Click" AutomationProperties.Name="{Binding ReaderSender, StringFormat=Sender {0}. Open sender actions}"
                             ToolTip="Copy the address or write to the sender">
                       <TextBlock Text="{Binding ReaderSenderName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -808,9 +806,9 @@
                   </StackPanel>
                 </Grid>
                 <DockPanel Margin="46,6,0,0">
-                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderDetails_Click" VerticalAlignment="Top"
+                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderDetails_Click" VerticalAlignment="Top" MinHeight="24" MinWidth="24" VerticalContentAlignment="Center"
                           Content="{Binding ReaderDetailsLabel}" AutomationProperties.Name="{Binding ReaderDetailsLabel, StringFormat='{}{0}: recipients, account, date and storage'}"/>
-                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderTags_Click" VerticalAlignment="Top" Margin="0,0,12,0"
+                  <Button DockPanel.Dock="Right" Style="{StaticResource ColumnHeaderButton}" FontSize="12" Click="ReaderTags_Click" VerticalAlignment="Top" Margin="0,0,12,0" MinHeight="24" MinWidth="24" VerticalContentAlignment="Center"
                           Content="Tags" AutomationProperties.Name="Tags of this message" ToolTip="Add or remove tags"/>
                   <StackPanel>
                     <ItemsControl ItemsSource="{Binding ReaderTags}" AutomationProperties.Name="Tags" Focusable="False" Margin="0,0,0,2"
@@ -852,25 +850,25 @@
                       <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Text="From" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,12,4"/>
-                    <TextBox Grid.Column="1" Text="{Binding ReaderSender, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" Margin="0,0,0,4"/>
+                    <TextBox Grid.Column="1" Text="{Binding ReaderSender, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="From" Margin="0,0,0,4"/>
                     <TextBlock Grid.Row="1" Text="To" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,12,4"
                                Visibility="{Binding HasReaderRecipients, Converter={StaticResource BoolVis}}"/>
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReaderRecipientsFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" Margin="0,0,0,4"
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReaderRecipientsFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="To" Margin="0,0,0,4"
                              Visibility="{Binding HasReaderRecipients, Converter={StaticResource BoolVis}}"/>
                     <TextBlock Grid.Row="2" Text="Cc" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,12,4"
                                Visibility="{Binding HasReaderCc, Converter={StaticResource BoolVis}}"/>
-                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReaderCcFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" Margin="0,0,0,4"
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ReaderCcFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="Cc" Margin="0,0,0,4"
                              Visibility="{Binding HasReaderCc, Converter={StaticResource BoolVis}}"/>
                     <TextBlock Grid.Row="3" Text="Reply to" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,12,4"
                                Visibility="{Binding HasReaderReplyTo, Converter={StaticResource BoolVis}}"/>
-                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ReaderReplyToFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" Margin="0,0,0,4"
+                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ReaderReplyToFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="Reply to" Margin="0,0,0,4"
                              Visibility="{Binding HasReaderReplyTo, Converter={StaticResource BoolVis}}"/>
                     <TextBlock Grid.Row="4" Text="Account" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,12,4"/>
-                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding ReaderAccountLabel, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" Margin="0,0,0,4"/>
+                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding ReaderAccountLabel, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="Account" Margin="0,0,0,4"/>
                     <TextBlock Grid.Row="5" Text="Received" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,12,4"/>
-                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding ReaderDateFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" Margin="0,0,0,4"/>
+                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding ReaderDateFull, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="Received" Margin="0,0,0,4"/>
                     <TextBlock Grid.Row="6" Text="Storage" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,12,0"/>
-                    <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding ReaderStatus, Mode=OneWay}" Style="{StaticResource ReadOnlyText}"/>
+                    <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding ReaderStatus, Mode=OneWay}" Style="{StaticResource ReadOnlyText}" AutomationProperties.Name="Storage"/>
                   </Grid>
                 </Border>
               </StackPanel>
@@ -1006,6 +1004,7 @@
                         <DataTemplate>
                           <DockPanel Margin="0,8,0,0">
                             <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" VerticalAlignment="Center"
+                                    Visibility="{Binding DataContext.NotesOn, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVis}}"
                                     Command="{Binding DataContext.MeetingNotesCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
                                     AutomationProperties.Name="{Binding Subject, StringFormat='Meeting notes for {0}'}" ToolTip="Open or start this meeting's notes">
                               <StackPanel Orientation="Horizontal"><ui:HeyGendaIcon Kind="Notes" IconSize="15" Margin="0,0,6,0"/><TextBlock Text="Meeting notes"/></StackPanel>
