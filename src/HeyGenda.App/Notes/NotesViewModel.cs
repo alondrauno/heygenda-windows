@@ -308,9 +308,14 @@ public sealed partial class NotesViewModel : ObservableObject
         if (_editor is null || _openId is null || _loadingNote)
             return;
         var snapshot = await _editor.FlushAsync();
-        if (snapshot is not null && snapshot["dirty"]?.GetValue<bool>() == true)
+        // The editor clears its "dirty" mark when it sends a change, saved or not: after a failed save the
+        // open note is still unsaved, so it is saved again here (and the failure reaches the caller).
+        if (snapshot is not null && (snapshot["dirty"]?.GetValue<bool>() == true || _saveFailedId == _openId))
             await SaveSnapshotAsync(_openId, snapshot);
     }
+
+    /// <summary>The note whose last save failed (its edits are not stored yet), or null.</summary>
+    private string? _saveFailedId;
 
     public async Task OpenAsync(string? id, bool focusTitle = false)
     {
@@ -473,12 +478,15 @@ public sealed partial class NotesViewModel : ObservableObject
         {
             if (await _board.SaveContentAsync(id, snapshot["title"]?.GetValue<string>() ?? "", (JsonObject)doc.DeepClone(), snapshot["text"]?.GetValue<string>() ?? "", assets))
             {
+                if (_saveFailedId == id)
+                    _saveFailedId = null;
                 if (id == _openId)
                     await _editor!.CallAsync("saved", JsonValue.Create("Saved locally"));
             }
         }
         catch (NoteStorageException ex)
         {
+            _saveFailedId = id;
             if (id == _openId)
                 await _editor!.CallAsync("setStatus", JsonValue.Create("Not saved: " + ex.Message));
             throw;

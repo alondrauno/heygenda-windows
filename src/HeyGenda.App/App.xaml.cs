@@ -70,6 +70,7 @@ public partial class App : Application
         // (UI quality gate). Set before the services open the boards, which keep the clock they are given.
         var forceable = demo || Arguments.Any(argument => argument.StartsWith("--home=", StringComparison.Ordinal));
         IsDiagnosticRun = forceable;
+        HeyGenda.App.Shell.ShellWindow.AllowLargerThanScreen = forceable && Arguments.Any(argument => argument.StartsWith("--snapshot=", StringComparison.Ordinal));
         if (forceable && Arguments.FirstOrDefault(argument => argument.StartsWith("--clock=", StringComparison.Ordinal)) is { } clock
             && DateTimeOffset.TryParse(clock["--clock=".Length..], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var moment))
             Clock = new HeyGenda.Core.Ports.FixedClock(moment);

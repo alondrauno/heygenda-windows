@@ -75,9 +75,6 @@ jobs:
           python -I tools/test_design_lint.py
           python -I tools/design_lint.py
       - run: dotnet build src/HeyGenda.App/HeyGenda.App.csproj -c Release
-      - name: A 2560x1440 screen (the runner's 1024x768 would shrink the 1366 and 1920 px windows)
-        shell: powershell
-        run: ./scripts/set-runner-display.ps1
       - name: ${{ inputs.visual_candidates && 'Screens; candidate baselines for review' || 'Screens, compared with the approved baselines' }}
         shell: bash
         env:
@@ -108,9 +105,6 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - run: dotnet build src/HeyGenda.App/HeyGenda.App.csproj -c Release
-      - name: A 2560x1440 screen (the runner's 1024x768 would shrink the larger windows)
-        shell: powershell
-        run: ./scripts/set-runner-display.ps1
       - name: Sizes, scales and themes (geometry and accessibility)
         shell: pwsh
         run: |

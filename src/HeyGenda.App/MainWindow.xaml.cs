@@ -326,10 +326,12 @@ public partial class MainWindow : Window
         }
 
         const string typed = "Typed just before Notes was turned off";
-        var typing = await editor.TypeTitleForCheckAsync(typed);
         if (saveFails && id is not null)
         {
+            // Remove the note from the store first, then type: the edit is unsaved and can no longer be saved
+            // (typing first could be saved by the editor's own autosave before the removal).
             await notes.DeleteForeverAsync([id]);
+            await editor.TypeTitleForCheckAsync(typed);
             var (first, problem) = await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false);
             // Notes must stay on and in view. (The note itself may close: it was removed from the store, as a
             // deletion synced from another device would.)
@@ -342,6 +344,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        var typing = await editor.TypeTitleForCheckAsync(typed);
         var switched = (await _model.SetModuleAsync(HeyGenda.Core.Features.OptionalModule.Notes, false)).Result == HeyGenda.Core.Features.ModuleSwitchResult.Done;
         var saved = id is null ? null : await notes.GetAsync(id);
         var result = saved?.Title == typed ? "saved" : "lost";
@@ -423,12 +426,23 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task SnapshotAsync(string path)
     {
+        Shell.ShellWindow.LetGrowPastScreen(this);
         if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--width=", StringComparison.Ordinal)) is { } width
             && double.TryParse(width["--width=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pixels))
             Width = pixels;
         if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--height=", StringComparison.Ordinal)) is { } height
             && double.TryParse(height["--height=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tall))
             Height = tall;
+        if (Width > ActualWidth + 1 || Height > ActualHeight + 1)
+        {
+            // WPF limited the size to what Windows last allowed; the resize made Windows ask again (a snapshot run
+            // may be larger than the screen), so ask for the size once more.
+            var (wanted, tallWanted) = (Width, Height);
+            Width = ActualWidth - 1;
+            Height = ActualHeight - 1;
+            UpdateLayout();
+            (Width, Height) = (wanted, tallWanted);
+        }
         // --scale=1.25|1.5|2: lay out and render at that display scale, as Windows would at 125/150/200 %.
         if (App.Arguments.FirstOrDefault(argument => argument.StartsWith("--scale=", StringComparison.Ordinal)) is { } scaleArgument
             && double.TryParse(scaleArgument["--scale=".Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var scale)
