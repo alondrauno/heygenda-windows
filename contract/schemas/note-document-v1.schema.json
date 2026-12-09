@@ -17,10 +17,7 @@
       "minimum": 1
     },
     "content": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/node"
-      }
+      "type": "array"
     }
   },
   "$defs": {
@@ -125,5 +122,29 @@
       },
       "description": "Pictures reference a separately stored asset by SHA-256; image data is never embedded in the document."
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/node"
+            }
+          }
+        }
+      },
+      "else": {
+        "description": "A newer schema version is stored and returned as it is; its nodes are defined by that version."
+      }
+    }
+  ]
 }
