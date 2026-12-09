@@ -1,0 +1,30 @@
+{
+  "$comment": "Color tags (AL1-SPEC-0023 §6): a tag whose name, trimmed and compared case-insensitively, exactly equals a palette name paints the task label. 'grey' is 'gray'. With several color tags the first in palette order wins. Every task client tests against these cases. Presentation only: no server inference, no permissions.",
+  "palette": ["red", "orange", "yellow", "green", "teal", "cyan", "blue", "purple", "pink", "gray", "black"],
+  "aliases": { "grey": "gray" },
+  "names": [
+    { "name": "red", "color": "red" },
+    { "name": "Red", "color": "red" },
+    { "name": " red ", "color": "red" },
+    { "name": "RED", "color": "red" },
+    { "name": "grey", "color": "gray" },
+    { "name": "Gray", "color": "gray" },
+    { "name": "black", "color": "black" },
+    { "name": "cyan", "color": "cyan" },
+    { "name": "red project", "color": null },
+    { "name": "blueberry", "color": null },
+    { "name": "urgent", "color": null },
+    { "name": "", "color": null },
+    { "name": "#red", "color": null },
+    { "name": "röd", "color": null }
+  ],
+  "tasks": [
+    { "tags": [], "color": null },
+    { "tags": ["urgent"], "color": null },
+    { "tags": ["urgent", "Blue"], "color": "blue" },
+    { "tags": ["blue", "red"], "color": "red" },
+    { "tags": ["pink", "grey", "orange"], "color": "orange" },
+    { "tags": ["black", "gray"], "color": "gray" },
+    { "tags": ["green", "Green "], "color": "green" }
+  ]
+}
