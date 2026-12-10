@@ -4,8 +4,9 @@ name: release
 #   - every push to main: a clearly dev-only setup (Hey Genda Dev: own AppId, data folder, dev endpoints), as a
 #     workflow artifact and on the rolling "dev-latest" prerelease (public Dev download, owner decision 2026-11-26).
 #   - tag vX.Y.Z (matching MyAppVersion): the prod setup is built and checked, then waits for the reviewers of the
-#     "prod" environment. Only the approved job gets the signing identity, signs exactly that build (its SHA-256 is
-#     checked first), verifies the signature and publishes the GitHub release with the checksum. A tag alone publishes
+#     "prod" environment. Only the approved job gets the signing identity (Azure Artifact Signing through GitHub
+#     OIDC, no stored key), signs exactly that build (its SHA-256 is checked first),
+#     verifies the signature and publishes the GitHub release with the checksum. A tag alone publishes
 #     nothing.
 on:
   push:
@@ -109,6 +110,7 @@ jobs:
     environment: prod
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -119,22 +121,57 @@ jobs:
         run: |
           $hash = (Get-FileHash artifacts/HeyGenda-setup.exe -Algorithm SHA256).Hash.ToLower()
           if ($hash -ne "${{ needs.prod-setup.outputs.sha256 }}") { throw "The setup changed after approval." }
-      - name: Sign (prod identity only here) and verify
+      - name: The signing settings are present
         shell: pwsh
-        env:
-          PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
-          PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
         run: |
-          if (-not $env:PFX_BASE64) { throw "No code-signing identity in the prod environment: refusing to publish an unsigned setup." }
-          $pfx = Join-Path $env:RUNNER_TEMP "signing.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
-          try {
-            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-            & $signtool.FullName sign /f $pfx /p $env:PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 artifacts/HeyGenda-setup.exe
-            if ($LASTEXITCODE -ne 0) { throw "signing failed" }
-            & $signtool.FullName verify /pa artifacts/HeyGenda-setup.exe
-            if ($LASTEXITCODE -ne 0) { throw "signature verification failed" }
-          } finally { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
+          foreach ($name in "AZURE_CLIENT_ID","AZURE_TENANT_ID","AZURE_SUBSCRIPTION_ID","SIGNING_ENDPOINT","SIGNING_ACCOUNT","SIGNING_PROFILE") {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "No $name in the prod environment: refusing to publish an unsigned setup." }
+          }
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.SIGNING_PROFILE }}
+      # Azure Artifact Signing (CTRL13-02): GitHub OIDC, no stored key or secret. The Entra app trusts only this
+      # repository's "prod" environment and may only sign with the heygendasigning account.
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign (prod identity only here)
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}/artifacts/HeyGenda-setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Hey Genda setup
+          description-url: https://heygenda.com
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Verify the signature
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          & $signtool.FullName verify /pa /tw artifacts/HeyGenda-setup.exe
+          if ($LASTEXITCODE -ne 0) { throw "signature verification failed" }
+          $sig = Get-AuthenticodeSignature artifacts/HeyGenda-setup.exe
+          if ($sig.Status -ne "Valid") { throw "Authenticode status: $($sig.Status)" }
+          "Signed by: $($sig.SignerCertificate.Subject)" >> $env:GITHUB_STEP_SUMMARY
           (Get-FileHash artifacts/HeyGenda-setup.exe -Algorithm SHA256).Hash.ToLower() + "  HeyGenda-setup.exe" | Out-File -Encoding ascii artifacts/HeyGenda-setup.exe.sha256
       - name: Publish the release
         env:

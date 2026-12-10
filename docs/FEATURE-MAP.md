@@ -627,7 +627,7 @@ Code: `installer/` (Inno Setup, `publish.ps1`), `App/App.xaml.cs`, `App/CommandL
 | OPS-CHK-01 | Reinstall check, reader check, snapshot matrix scripts | Done | |
 | OPS-CI-01 | CI: build, test, Markdown link check, gitleaks; both builds published and checked for the other environment's endpoints | Done | `scripts/check-environment.ps1`. |
 | OPS-REL-01 | Dev setup (Hey Genda Dev, own AppId) on every main push as a workflow artifact | Done | |
-| OPS-REL-02 | Prod setup on `vX.Y.Z`, signed and published only after approval in the `prod` environment; refuses to publish unsigned | Done | Signing identity: `WINDOWS_SIGNING_PFX_BASE64`, `WINDOWS_SIGNING_PASSWORD` (prod only). |
+| OPS-REL-02 | Prod setup on `vX.Y.Z`, signed and published only after approval in the `prod` environment; refuses to publish unsigned | Done | Signing: Azure Artifact Signing through GitHub OIDC (Entra app `heygenda-windows-signing`, trusted only for the `prod` environment); no stored key. Waits for the publisher identity check and the certificate profile. |
 | OPS-INST-04 | Dev installer identity: `Hey Genda Dev`, own AppId and folder; installs next to prod | Done | `installer/heygenda.iss /DDev`. |
 
 ---

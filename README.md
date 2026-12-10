@@ -107,7 +107,7 @@ require a passing report for exactly the staged tree; `python -I tools/quality_g
   with the reviewed baselines in `tests/ui-baselines/`. New baselines come from a `ci` run started with
   `visual_candidates` and are committed only after a person has looked at every image.
 
-Repository settings: environment `prod` with required reviewers and the secrets `WINDOWS_SIGNING_PFX_BASE64`, `WINDOWS_SIGNING_PASSWORD`. All third-party actions are pinned to commit SHAs.
+Repository settings: environment `prod` with the variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `SIGNING_ENDPOINT`, `SIGNING_ACCOUNT` and `SIGNING_PROFILE`. The setup is signed with Azure Artifact Signing (account `heygendasigning`, resource group `heygenda-prd-signing`) through GitHub OIDC; no key or secret is stored. All third-party actions are pinned to commit SHAs.
 
 ## Related repositories
 
