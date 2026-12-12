@@ -21,6 +21,6 @@ public class DiagnosticsTests
     {
         Assert.Equal(BuildEnvironment.IsDev, Diagnostics.FeedbackUrl.Length > 0);
         if (BuildEnvironment.IsDev)
-            Assert.StartsWith("https://github.com/alondrauno/heygenda-www/issues/", Diagnostics.FeedbackUrl);
+            Assert.StartsWith("https://github.com/heygenda/heygenda-www/issues/", Diagnostics.FeedbackUrl);
     }
 }

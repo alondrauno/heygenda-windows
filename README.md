@@ -2,7 +2,7 @@
   <img src="docs/images/heygenda-banner.png" alt="Hey Genda: your everyday tasks, simply organized. On Windows." width="880">
 </p>
 
-[![ci](https://github.com/alondrauno/heygenda-windows/actions/workflows/ci.yml/badge.svg)](https://github.com/alondrauno/heygenda-windows/actions/workflows/ci.yml)
+[![ci](https://github.com/heygenda/heygenda-windows/actions/workflows/ci.yml/badge.svg)](https://github.com/heygenda/heygenda-windows/actions/workflows/ci.yml)
 
 **Hey Genda** is a calm, lightweight Windows app for your mail, calendar, tasks, notes, and contacts.
 
@@ -32,7 +32,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for the complete list, and [docs/FEATUR
 
 ## Install
 
-Download `HeyGenda-setup.exe` from [Releases](https://github.com/alondrauno/heygenda-windows/releases), or build it yourself as shown below. It installs to `%LOCALAPPDATA%\Programs\Hey Genda` and adds a Start menu shortcut and an entry in Settings → Apps.
+Download `HeyGenda-setup.exe` from [Releases](https://github.com/heygenda/heygenda-windows/releases), or build it yourself as shown below. It installs to `%LOCALAPPDATA%\Programs\Hey Genda` and adds a Start menu shortcut and an entry in Settings → Apps.
 
 Your data lives in `%LOCALAPPDATA%\heygenda`. Installing a newer version or uninstalling keeps it.
 
@@ -111,7 +111,7 @@ Repository settings: environment `prod` with the variables `AZURE_CLIENT_ID`, `A
 
 ## Related repositories
 
-The optional cloud (Go API, OpenAPI contract, the shared notes editor, decisions, runbooks) is in [heygenda-backend](https://github.com/alondrauno/heygenda-backend); the Windows app uses it only after the user signs in. Other clients: [heygenda-android](https://github.com/alondrauno/heygenda-android), [heygenda-ios](https://github.com/alondrauno/heygenda-ios), [heygenda-macos](https://github.com/alondrauno/heygenda-macos) (not started). Website: [heygenda-www](https://github.com/alondrauno/heygenda-www).
+The optional cloud (Go API, OpenAPI contract, the shared notes editor, decisions, runbooks) is in [heygenda-backend](https://github.com/heygenda/heygenda-backend); the Windows app uses it only after the user signs in. Other clients: [heygenda-android](https://github.com/heygenda/heygenda-android), [heygenda-ios](https://github.com/heygenda/heygenda-ios), [heygenda-macos](https://github.com/heygenda/heygenda-macos) (not started). Website: [heygenda-www](https://github.com/heygenda/heygenda-www).
 
 ## Logo
 

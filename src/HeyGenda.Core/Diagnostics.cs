@@ -7,7 +7,7 @@ namespace HeyGenda.Core;
 public static class Diagnostics
 {
     /// <summary>Where testers report problems: the Dev feedback form; none in prod until a support channel exists.</summary>
-    public static string FeedbackUrl => BuildEnvironment.IsDev ? "https://github.com/alondrauno/heygenda-www/issues/new/choose" : "";
+    public static string FeedbackUrl => BuildEnvironment.IsDev ? "https://github.com/heygenda/heygenda-www/issues/new/choose" : "";
 
     public static string EnvironmentLabel => BuildEnvironment.IsDev ? "Development and test version (dev)" : BuildEnvironment.Name;
 

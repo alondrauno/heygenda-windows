@@ -29,7 +29,7 @@ dotnet run --project src/HeyGenda.App -- --demo
 | `contract/` | Task JSON Schema and golden fixtures, mirrored in heygenda-backend; see [contract/README.md](../contract/README.md). |
 | `scripts/` | `reinstall-local.ps1`, `check-reader.ps1`, `snapshot-matrix.ps1` ([runbook](runbooks/windows-reinstall-check.md)). |
 
-The cloud API, the OpenAPI contract, and the Docker Compose runtime are in [heygenda-backend](https://github.com/alondrauno/heygenda-backend).
+The cloud API, the OpenAPI contract, and the Docker Compose runtime are in [heygenda-backend](https://github.com/heygenda/heygenda-backend).
 
 ## HeyGenda.Core
 

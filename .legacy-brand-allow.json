@@ -2,13 +2,6 @@
   "entries": [
     {
       "path": "*",
-      "match": "alondrauno",
-      "reason": "GitHub organisation kept (D-021)",
-      "compatibility": "repository and release URLs",
-      "removal": "owner renames the organisation"
-    },
-    {
-      "path": "*",
       "match": "alondra://(task/?)?|\"alondra\"|\\balondra(?=:// links)",
       "reason": "note-link scheme stored inside note documents (alondra://task/<id>) and the editor's allowed link protocols",
       "compatibility": "every note written by any client before and after the rename",
